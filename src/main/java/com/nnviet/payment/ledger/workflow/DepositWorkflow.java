@@ -1,6 +1,5 @@
 package com.nnviet.payment.ledger.workflow;
 
-import com.nnviet.payment.common.Money;
 import com.nnviet.payment.ledger.LedgerEntry;
 import com.nnviet.payment.ledger.task.AppendLedgerEntryTask;
 import com.nnviet.payment.ledger.task.CreditTask;
@@ -34,12 +33,12 @@ public class DepositWorkflow {
     public JsonObject run(Connection conn, UUID walletId, long amount, String idemKey)
             throws SQLException {
         Wallet wallet = wallets.lockById(conn, walletId);
-        credit.credit(conn, walletId, amount);
+        long balanceAfter = credit.credit(conn, wallet, amount);
         LedgerEntry entry = appendEntry.append(conn, LedgerEntry.DEPOSIT,
                 null, walletId, amount, null, idemKey);
         outbox.write(conn, "deposit.recorded", entry.toJson());
         return new JsonObject()
                 .put("entry", entry.toJson())
-                .put("balanceAfter", Money.add(wallet.balance(), amount));
+                .put("balanceAfter", balanceAfter);
     }
 }

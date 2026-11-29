@@ -10,6 +10,7 @@ import com.nnviet.payment.ledger.task.CreditTask;
 import com.nnviet.payment.ledger.task.DebitTask;
 import com.nnviet.payment.ledger.task.SettleHoldTask;
 import com.nnviet.payment.outbox.OutboxWriter;
+import com.nnviet.payment.wallet.Wallet;
 import com.nnviet.payment.wallet.WalletRepository;
 import io.vertx.core.json.JsonObject;
 
@@ -52,11 +53,12 @@ public class CommitHoldWorkflow {
             throw new ValidationException("destinationWalletId must differ from the hold's wallet");
         }
         // lock in id order, like transfers
+        Wallet destination;
         if (sourceWalletId.compareTo(destinationWalletId) < 0) {
             wallets.lockById(conn, sourceWalletId);
-            wallets.lockById(conn, destinationWalletId);
+            destination = wallets.lockById(conn, destinationWalletId);
         } else {
-            wallets.lockById(conn, destinationWalletId);
+            destination = wallets.lockById(conn, destinationWalletId);
             wallets.lockById(conn, sourceWalletId);
         }
         boolean won = settleHold.settle(conn, hold, Hold.COMMITTED,
@@ -65,7 +67,7 @@ public class CommitHoldWorkflow {
             throw new HoldNotActiveException(holdId);
         }
         debit.debit(conn, sourceWalletId, hold.amount());
-        credit.credit(conn, destinationWalletId, hold.amount());
+        credit.credit(conn, destination, hold.amount());
         LedgerEntry entry = appendEntry.append(conn, LedgerEntry.HOLD_COMMIT,
                 sourceWalletId, destinationWalletId, hold.amount(), holdId, idemKey);
         outbox.write(conn, "hold.committed", entry.toJson());

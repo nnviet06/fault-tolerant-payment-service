@@ -1,12 +1,16 @@
 package com.nnviet.payment.ledger.task;
 
+import com.nnviet.payment.common.Money;
+import com.nnviet.payment.wallet.Wallet;
 import com.nnviet.payment.wallet.WalletRepository;
 
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.UUID;
 
-/** balance += amount on a wallet row the caller has locked in this transaction. */
+/**
+ * balance += amount on a wallet the caller has locked in this transaction.
+ * Every credit needs the overflow check, so it lives here rather than in a separate task.
+ */
 public class CreditTask {
 
     private final WalletRepository wallets;
@@ -15,7 +19,10 @@ public class CreditTask {
         this.wallets = wallets;
     }
 
-    public void credit(Connection conn, UUID walletId, long amount) throws SQLException {
-        wallets.applyDeltas(conn, walletId, amount, 0L);
+    /** Returns the new balance; rejects a result above Long.MAX_VALUE before writing. */
+    public long credit(Connection conn, Wallet lockedWallet, long amount) throws SQLException {
+        long balanceAfter = Money.add(lockedWallet.balance(), amount);
+        wallets.applyDeltas(conn, lockedWallet.id(), amount, 0L);
+        return balanceAfter;
     }
 }

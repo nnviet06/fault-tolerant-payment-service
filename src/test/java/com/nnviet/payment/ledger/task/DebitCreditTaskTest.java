@@ -41,7 +41,7 @@ class DebitCreditTaskTest {
         try (Connection conn = TestDb.open()) {
             conn.setAutoCommit(false);
             wallets.insert(conn, new Wallet(id, "t", 0, 0));
-            credit.credit(conn, id, 100);
+            credit.credit(conn, wallets.lockById(conn, id), 100);
             debit.debit(conn, id, 30);
             conn.commit();
             assertEquals(70, wallets.lockById(conn, id).balance());
@@ -55,7 +55,7 @@ class DebitCreditTaskTest {
         try (Connection conn = TestDb.open()) {
             conn.setAutoCommit(false);
             wallets.insert(conn, new Wallet(id, "t", 0, 0));
-            credit.credit(conn, id, 50);
+            credit.credit(conn, wallets.lockById(conn, id), 50);
             conn.commit();
 
             // bypass ValidateBalanceTask on purpose: the schema must still refuse

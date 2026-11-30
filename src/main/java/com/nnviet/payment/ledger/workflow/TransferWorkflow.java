@@ -47,18 +47,19 @@ public class TransferWorkflow {
             throw new ValidationException("cannot transfer to the same wallet");
         }
         Wallet from;
+        Wallet to;
         PhaseTimings.global().mark(Mark.ROW_START); // no-op unless BENCH_TIMING=true
         if (fromWalletId.compareTo(toWalletId) < 0) {
             from = wallets.lockById(conn, fromWalletId);
-            wallets.lockById(conn, toWalletId);
+            to = wallets.lockById(conn, toWalletId);
         } else {
-            wallets.lockById(conn, toWalletId);
+            to = wallets.lockById(conn, toWalletId);
             from = wallets.lockById(conn, fromWalletId);
         }
         PhaseTimings.global().mark(Mark.ROW_END);
         validateBalance.requireAvailable(from, amount);
         debit.debit(conn, fromWalletId, amount);
-        credit.credit(conn, toWalletId, amount);
+        credit.credit(conn, to, amount);
         LedgerEntry entry = appendEntry.append(conn, LedgerEntry.TRANSFER,
                 fromWalletId, toWalletId, amount, null, idemKey);
         outbox.write(conn, "transfer.recorded", entry.toJson());

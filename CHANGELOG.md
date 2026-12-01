@@ -5,7 +5,23 @@ gitignore) are left out.
 
 ## Planned
 
-- (none yet)
+- Keep a slow or always-failing publisher from stalling the outbox (#9, #10).
+- Measure the hold expiry backlog after an outage (#8).
+- Kafka adapter behind the event publisher.
+
+## 12/2026 — Fewer database calls per transfer (#11)
+
+- A transfer now makes 9 database calls instead of 12: the chain head is read
+  with the wallet lock, and each wallet's balance and chain head change in one
+  update.
+- Median throughput rose ~25% with 1000 wallets and ~58% with 20 wallets
+  (5 runs each). The pre-set pass criterion was not met at 1000 wallets; the
+  benchmark report (Phase F) explains why the change was kept.
+
+## 11/2026 — Reject balance overflow (#7)
+
+- A deposit, transfer or hold capture that would push a balance past the
+  64-bit limit now returns 400 and writes nothing, instead of a server error.
 
 ## 11/2026 — Automated testing suite (#1)
 
@@ -15,8 +31,9 @@ gitignore) are left out.
 ## 11/2026 — Per-wallet hash chains (#4)
 
 - Each wallet now has its own hash chain, replacing the single global chain and
-  its global lock. Measured throughput went from ~230 to ~940 transfers/sec
-  with 1000 wallets, and from ~230 to ~380 with 20 wallets.
+  its global lock. Median throughput went from ~230 to ~940 transfers/sec with
+  1000 wallets, and from ~230 to ~380 with 20 wallets (5 runs each; ranges in
+  the benchmark report, Phase E).
 - The database schema changed. Local databases must be recreated.
 - The benchmark runner can now alternate between versions that use different
   schemas.
@@ -30,7 +47,7 @@ gitignore) are left out.
 
 ## 07/2026 — Benchmark report
 
-- Added load and crash-recovery benchmark tools, and a report that checks the
+- Added load and crash-restart benchmark tools, and a report that checks the
   project's claims against measurements.
 
 ## 07/2026 — Baseline

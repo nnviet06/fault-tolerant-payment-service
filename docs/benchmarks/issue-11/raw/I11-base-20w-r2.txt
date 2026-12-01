@@ -1,0 +1,70 @@
+# I11-base-20w-r2
+date: 2026-12-01T03:59:47Z
+git: c63cc5a (jar base11.jar; checked out: 4e982af)
+config: clients=32 wallets=20 BENCH_TIMING=true sampler=yes measureSec=60
+synchronous_commit before=on after=on
+
+## LoadDriver
+== LoadDriver ==
+baseUrl=http://localhost:8080 levels=32 warmupSec=10 measureSec=60 cooldownSec=0 wallets=20 timings=true
+started 2026-12-01T03:58:34.909338200Z
+seeded 20 wallets @ 1e12 minor units each
+
+--- level: 32 clients ---
+MEASURE_START 2026-12-01T03:58:46.203273100Z
+MEASURE_END 2026-12-01T03:59:46.208295700Z
+clients=32 window=60.00s committed=22294 tps=371.5 non201=0 [none]
+
+TIMINGS {"enabled":true,"samples":22294,"dropped":0,"windowSeconds":60.0063429,"phases":{"W_queue":{"mean_us":42640.4,"p50_us":28680.4,"p95_us":108983.8,"p99_us":248078.8,"max_us":1799386.1,"sum_ms":950625.5},"W_conn":{"mean_us":1.1,"p50_us":0.5,"p95_us":3.7,"p99_us":8.8,"max_us":77.6,"sum_ms":24.7},"W_row":{"mean_us":30255.2,"p50_us":13253.5,"p95_us":95670.9,"p99_us":271018.4,"max_us":2808192.3,"sum_ms":674509.3},"W_lock":{"mean_us":743.7,"p50_us":701.0,"p95_us":1142.5,"p99_us":1411.4,"max_us":221164.6,"sum_ms":16580.5},"H_work":{"mean_us":2903.5,"p50_us":2752.7,"p95_us":3899.3,"p99_us":4702.4,"max_us":185199.8,"sum_ms":64729.9},"H_commit":{"mean_us":6573.5,"p50_us":2668.4,"p95_us":28447.0,"p99_us":61887.9,"max_us":616546.0,"sum_ms":146548.9},"H":{"mean_us":9476.9,"p50_us":5526.2,"p95_us":31268.9,"p99_us":64259.6,"max_us":619083.6,"sum_ms":211278.8}}}
+busy = tps x mean(H) = 371.5 x 9476.9 us = 3.521
+
+
+== SWEEP SUMMARY ==
+| clients | window s | committed (201) | throughput tps | non-201 total | breakdown |
+|---|---|---|---|---|---|
+| 32 | 60.00 | 22294 | 371.5 | 0 | none |
+
+finished 2026-12-01T03:59:46.543067300Z
+
+## autovacuum inside the measure window (pg_stat_user_tables delta)
+holds              autovacuum +0  autoanalyze +0
+idempotency_keys   autovacuum +1  autoanalyze +1
+ledger_entries     autovacuum +1  autoanalyze +1
+outbox             autovacuum +1  autoanalyze +1
+wallets            autovacuum +1  autoanalyze +1
+
+## pg-wait-sampler
+== 1. chain-lock busy share ==
+ samples | samples_lock_held | busy_share 
+---------+-------------------+------------
+    5324 |                 0 |      0.000
+
+== 2. wait distribution of in-transaction backends ==
+       activity       |        state        | observations | pct  
+----------------------+---------------------+--------------+------
+ Lock:transactionid   | active              |        30320 | 35.9
+ Lock:tuple           | active              |        26849 | 31.8
+ LWLock:WALWrite      | active              |         8337 |  9.9
+ Client:ClientRead    | idle in transaction |         7185 |  8.5
+ CPU/running          | active              |         5737 |  6.8
+ IO:WalSync           | active              |         3514 |  4.2
+ CPU/running          | idle in transaction |         1284 |  1.5
+ Client:ClientRead    | active              |          554 |  0.7
+ IO:WalWrite          | active              |          438 |  0.5
+ IO:DataFileExtend    | active              |           57 |  0.1
+ LWLock:WALWrite      | idle in transaction |           43 |  0.1
+ IO:WalInitSync       | active              |           19 |  0.0
+ LWLock:LockManager   | active              |           13 |  0.0
+ IO:WalWrite          | idle in transaction |           12 |  0.0
+ IO:WalInitWrite      | active              |           11 |  0.0
+ IO:WalSync           | idle in transaction |            8 |  0.0
+ LWLock:BufferContent | active              |            8 |  0.0
+ Lock:transactionid   | idle in transaction |            2 |  0.0
+ Lock:extend          | active              |            1 |  0.0
+ Lock:tuple           | idle in transaction |            1 |  0.0
+
+== 3. commit-flush overlap (backends in WAL flush per sample) ==
+ max_flushing | avg_flushing | samples_flushing_ge2 | max_in_tx | avg_in_tx 
+--------------+--------------+----------------------+-----------+-----------
+            8 |        2.320 |                 3008 |        16 |     15.85
+

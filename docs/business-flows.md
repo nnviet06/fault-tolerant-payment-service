@@ -1,4 +1,4 @@
-# Business Flows (nghiệp vụ)
+# Business Flows
 
 What this service does, in domain terms only. For how it is built, see
 [technical-design.md](technical-design.md).
@@ -85,3 +85,4 @@ other. A transfer is refused if the sender's available amount is too small.
 | Reusing an `Idempotency-Key` with different request data | Refused: key reuse |
 | Missing `Idempotency-Key` on a money operation | Refused: invalid request |
 | Amounts that are zero, negative, or not whole numbers | Refused: invalid request |
+| A deposit, transfer or hold capture that would push a balance past the maximum | Refused: invalid request, nothing moves |

@@ -2,6 +2,7 @@ package com.nnviet.payment.ledger.task;
 
 import com.nnviet.payment.ledger.LedgerEntry;
 import com.nnviet.payment.ledger.LedgerRepository;
+import com.nnviet.payment.wallet.Wallet;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -18,10 +19,11 @@ public class AppendLedgerEntryTask {
         this.ledger = ledger;
     }
 
-    public LedgerEntry append(Connection conn, String entryType, UUID debitWalletId,
-                              UUID creditWalletId, long amount, UUID holdId,
+    /** Wallets as returned by lockById in this transaction; null = the outside world. */
+    public LedgerEntry append(Connection conn, String entryType, Wallet debitWallet,
+                              Wallet creditWallet, long amount, UUID holdId,
                               String idempotencyKey) throws SQLException {
-        return ledger.append(conn, entryType, debitWalletId, creditWalletId, amount,
+        return ledger.append(conn, entryType, debitWallet, creditWallet, amount,
                 holdId, idempotencyKey);
     }
 }

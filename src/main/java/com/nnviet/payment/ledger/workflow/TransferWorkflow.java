@@ -61,7 +61,7 @@ public class TransferWorkflow {
         debit.debit(conn, fromWalletId, amount);
         credit.credit(conn, to, amount);
         LedgerEntry entry = appendEntry.append(conn, LedgerEntry.TRANSFER,
-                fromWalletId, toWalletId, amount, null, idemKey);
+                from, to, amount, null, idemKey);
         outbox.write(conn, "transfer.recorded", entry.toJson());
         return new JsonObject().put("entry", entry.toJson());
     }

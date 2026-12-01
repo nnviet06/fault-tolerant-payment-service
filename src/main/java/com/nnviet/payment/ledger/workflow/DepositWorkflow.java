@@ -35,7 +35,7 @@ public class DepositWorkflow {
         Wallet wallet = wallets.lockById(conn, walletId);
         long balanceAfter = credit.credit(conn, wallet, amount);
         LedgerEntry entry = appendEntry.append(conn, LedgerEntry.DEPOSIT,
-                null, walletId, amount, null, idemKey);
+                null, wallet, amount, null, idemKey);
         outbox.write(conn, "deposit.recorded", entry.toJson());
         return new JsonObject()
                 .put("entry", entry.toJson())

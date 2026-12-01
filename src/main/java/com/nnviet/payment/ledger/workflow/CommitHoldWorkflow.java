@@ -53,13 +53,14 @@ public class CommitHoldWorkflow {
             throw new ValidationException("destinationWalletId must differ from the hold's wallet");
         }
         // lock in id order, like transfers
+        Wallet source;
         Wallet destination;
         if (sourceWalletId.compareTo(destinationWalletId) < 0) {
-            wallets.lockById(conn, sourceWalletId);
+            source = wallets.lockById(conn, sourceWalletId);
             destination = wallets.lockById(conn, destinationWalletId);
         } else {
             destination = wallets.lockById(conn, destinationWalletId);
-            wallets.lockById(conn, sourceWalletId);
+            source = wallets.lockById(conn, sourceWalletId);
         }
         boolean won = settleHold.settle(conn, hold, Hold.COMMITTED,
                 HoldRepository.ExpiryGuard.MUST_NOT_BE_EXPIRED);
@@ -69,7 +70,7 @@ public class CommitHoldWorkflow {
         debit.debit(conn, sourceWalletId, hold.amount());
         credit.credit(conn, destination, hold.amount());
         LedgerEntry entry = appendEntry.append(conn, LedgerEntry.HOLD_COMMIT,
-                sourceWalletId, destinationWalletId, hold.amount(), holdId, idemKey);
+                source, destination, hold.amount(), holdId, idemKey);
         outbox.write(conn, "hold.committed", entry.toJson());
         return new JsonObject()
                 .put("entry", entry.toJson())

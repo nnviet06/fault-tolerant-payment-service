@@ -15,7 +15,8 @@ import java.util.UUID;
 public class WalletRepository {
 
     private static final String SELECT =
-            "SELECT id, owner_name, balance, held_amount FROM wallets WHERE id = ?";
+            "SELECT id, owner_name, balance, held_amount, chain_seq, chain_head "
+                    + "FROM wallets WHERE id = ?";
 
     public void insert(Connection conn, Wallet wallet) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
@@ -37,6 +38,7 @@ public class WalletRepository {
 
     /**
      * Locks the wallet row (FOR UPDATE) until the transaction ends: the double-spend defense.
+     * The chain head comes with the row, so the ledger needs no separate read.
      */
     public Wallet lockById(Connection conn, UUID id) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(SELECT + " FOR UPDATE")) {
@@ -71,7 +73,8 @@ public class WalletRepository {
                     rs.getObject("id", UUID.class),
                     rs.getString("owner_name"),
                     rs.getLong("balance"),
-                    rs.getLong("held_amount")));
+                    rs.getLong("held_amount"),
+                    new ChainHead(rs.getLong("chain_seq"), rs.getString("chain_head"))));
         }
     }
 }

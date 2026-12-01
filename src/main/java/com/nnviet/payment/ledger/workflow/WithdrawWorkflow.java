@@ -41,7 +41,7 @@ public class WithdrawWorkflow {
         validateBalance.requireAvailable(wallet, amount);
         debit.debit(conn, walletId, amount);
         LedgerEntry entry = appendEntry.append(conn, LedgerEntry.WITHDRAWAL,
-                walletId, null, amount, null, idemKey);
+                wallet, null, amount, null, idemKey);
         outbox.write(conn, "withdrawal.recorded", entry.toJson());
         return new JsonObject()
                 .put("entry", entry.toJson())

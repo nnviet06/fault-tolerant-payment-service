@@ -1,9 +1,8 @@
 package com.nnviet.payment.ledger;
 
 import com.nnviet.payment.common.Hashes;
-import com.nnviet.payment.common.bench.PhaseTimings;
-import com.nnviet.payment.common.bench.PhaseTimings.Mark;
-import com.nnviet.payment.common.errors.WalletNotFoundException;
+import com.nnviet.payment.wallet.ChainHead;
+import com.nnviet.payment.wallet.Wallet;
 import io.vertx.core.json.JsonObject;
 
 import java.sql.Connection;
@@ -13,7 +12,6 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,24 +30,21 @@ public class LedgerRepository {
                     + "credit_wallet_id, credit_wallet_seq, credit_prev_hash, amount, hold_id, "
                     + "idempotency_key, created_at_ms, entry_hash";
 
-    /** A wallet's chain head as stored on its row: position and newest link hash. */
-    private record Head(long seq, String hash) {
-    }
-
-    /** Adds the entry as the next link of each wallet's chain. Caller must hold those row locks. */
-    public LedgerEntry append(Connection conn, String entryType, UUID debitWalletId,
-                              UUID creditWalletId, long amount, UUID holdId,
+    /**
+     * Adds the entry as the next link of each wallet's chain. A null wallet is the outside world.
+     * The wallets must be locked in this transaction; their chain heads come from that read.
+     */
+    public LedgerEntry append(Connection conn, String entryType, Wallet debitWallet,
+                              Wallet creditWallet, long amount, UUID holdId,
                               String idempotencyKey) throws SQLException {
+        UUID debitWalletId = debitWallet == null ? null : debitWallet.id();
+        UUID creditWalletId = creditWallet == null ? null : creditWallet.id();
         if (debitWalletId != null && debitWalletId.equals(creditWalletId)) {
             // workflows reject this earlier; the schema CHECK backs it up
             throw new IllegalStateException("a ledger entry cannot debit and credit the same wallet");
         }
-        PhaseTimings.global().mark(Mark.LOCK_START); // no-op unless BENCH_TIMING=true
-        Map<UUID, Head> heads = readHeads(conn, debitWalletId, creditWalletId);
-        PhaseTimings.global().mark(Mark.LOCK_END);
-
-        Head debit = debitWalletId == null ? null : heads.get(debitWalletId);
-        Head credit = creditWalletId == null ? null : heads.get(creditWalletId);
+        ChainHead debit = headOf(debitWallet);
+        ChainHead credit = headOf(creditWallet);
         Long debitSeq = debit == null ? null : debit.seq() + 1;
         String debitPrev = debit == null ? null : debit.hash();
         Long creditSeq = credit == null ? null : credit.seq() + 1;
@@ -109,17 +104,17 @@ public class LedgerRepository {
         try (Statement stmt = conn.createStatement()) {
             stmt.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
         }
-        Map<UUID, Head> wallets = new LinkedHashMap<>();
+        Map<UUID, ChainHead> wallets = new LinkedHashMap<>();
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT id, chain_seq, chain_head FROM wallets ORDER BY id");
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 wallets.put(rs.getObject("id", UUID.class),
-                        new Head(rs.getLong("chain_seq"), rs.getString("chain_head")));
+                        new ChainHead(rs.getLong("chain_seq"), rs.getString("chain_head")));
             }
         }
         long checkedRows = 0;
-        for (Map.Entry<UUID, Head> wallet : wallets.entrySet()) {
+        for (Map.Entry<UUID, ChainHead> wallet : wallets.entrySet()) {
             UUID walletId = wallet.getKey();
             long expectedPosition = 1;
             String expectedPrev = GENESIS_HASH;
@@ -149,7 +144,7 @@ public class LedgerRepository {
                 expectedPosition++;
                 expectedPrev = e.entryHash();
             }
-            Head head = wallet.getValue();
+            ChainHead head = wallet.getValue();
             long lastPosition = expectedPosition - 1;
             if (head.seq() != lastPosition || !head.hash().equals(expectedPrev)) {
                 return ChainVerification.broken(checkedRows, wallets.size(), null, walletId,
@@ -217,35 +212,16 @@ public class LedgerRepository {
         }
     }
 
-    /** Chain heads of the (one or two) wallets of an entry, from their locked rows. */
-    private static Map<UUID, Head> readHeads(Connection conn, UUID a, UUID b) throws SQLException {
-        List<UUID> ids = new ArrayList<>(2);
-        if (a != null) {
-            ids.add(a);
+    /** Chain head of one side; null for the outside world. */
+    private static ChainHead headOf(Wallet wallet) {
+        if (wallet == null) {
+            return null;
         }
-        if (b != null) {
-            ids.add(b);
+        if (wallet.head() == null) {
+            throw new IllegalStateException("wallet " + wallet.id()
+                    + " has no chain head: pass the wallet read by lockById");
         }
-        String placeholders = ids.size() == 2 ? "?, ?" : "?";
-        Map<UUID, Head> heads = new HashMap<>();
-        try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT id, chain_seq, chain_head FROM wallets WHERE id IN (" + placeholders + ")")) {
-            for (int i = 0; i < ids.size(); i++) {
-                ps.setObject(i + 1, ids.get(i));
-            }
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    heads.put(rs.getObject("id", UUID.class),
-                            new Head(rs.getLong("chain_seq"), rs.getString("chain_head")));
-                }
-            }
-        }
-        for (UUID id : ids) {
-            if (!heads.containsKey(id)) {
-                throw new WalletNotFoundException(id);
-            }
-        }
-        return heads;
+        return wallet.head();
     }
 
     /**

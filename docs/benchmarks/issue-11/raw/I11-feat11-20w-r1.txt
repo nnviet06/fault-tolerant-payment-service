@@ -1,0 +1,69 @@
+# I11-feat11-20w-r1
+date: 2026-12-01T03:54:18Z
+git: 4e982af (jar feat11.jar; checked out: 4e982af)
+config: clients=32 wallets=20 BENCH_TIMING=true sampler=yes measureSec=60
+synchronous_commit before=on after=on
+
+## LoadDriver
+== LoadDriver ==
+baseUrl=http://localhost:8080 levels=32 warmupSec=10 measureSec=60 cooldownSec=0 wallets=20 timings=true
+started 2026-12-01T03:53:06.641018800Z
+seeded 20 wallets @ 1e12 minor units each
+
+--- level: 32 clients ---
+MEASURE_START 2026-12-01T03:53:17.076905500Z
+MEASURE_END 2026-12-01T03:54:17.079985900Z
+clients=32 window=60.00s committed=36644 tps=610.7 non201=0 [none]
+
+TIMINGS {"enabled":true,"samples":36645,"dropped":0,"windowSeconds":60.0038034,"phases":{"W_queue":{"mean_us":25751.1,"p50_us":20005.4,"p95_us":29317.5,"p99_us":168618.3,"max_us":2454616.5,"sum_ms":943649.9},"W_conn":{"mean_us":0.4,"p50_us":0.4,"p95_us":0.6,"p99_us":1.4,"max_us":47.4,"sum_ms":16.0},"W_row":{"mean_us":18525.4,"p50_us":8394.0,"p95_us":58043.4,"p99_us":109023.0,"max_us":3643070.8,"sum_ms":678861.7},"H_work":{"mean_us":2916.3,"p50_us":2849.4,"p95_us":3838.3,"p99_us":4594.7,"max_us":31512.5,"sum_ms":106868.8},"H_commit":{"mean_us":3848.1,"p50_us":2363.3,"p95_us":3532.2,"p99_us":42897.9,"max_us":763441.2,"sum_ms":141015.3},"H":{"mean_us":6764.5,"p50_us":5282.6,"p95_us":7140.9,"p99_us":46419.4,"max_us":767585.4,"sum_ms":247884.1}}}
+busy = tps x mean(H) = 610.7 x 6764.5 us = 4.131
+
+
+== SWEEP SUMMARY ==
+| clients | window s | committed (201) | throughput tps | non-201 total | breakdown |
+|---|---|---|---|---|---|
+| 32 | 60.00 | 36644 | 610.7 | 0 | none |
+
+finished 2026-12-01T03:54:17.186590300Z
+
+## autovacuum inside the measure window (pg_stat_user_tables delta)
+holds              autovacuum +0  autoanalyze +0
+idempotency_keys   autovacuum +1  autoanalyze +1
+ledger_entries     autovacuum +1  autoanalyze +1
+outbox             autovacuum +1  autoanalyze +1
+wallets            autovacuum +1  autoanalyze +1
+
+## pg-wait-sampler
+== 1. chain-lock busy share ==
+ samples | samples_lock_held | busy_share 
+---------+-------------------+------------
+    5344 |                 0 |      0.000
+
+== 2. wait distribution of in-transaction backends ==
+       activity       |        state        | observations | pct  
+----------------------+---------------------+--------------+------
+ Lock:transactionid   | active              |        32771 | 38.9
+ Lock:tuple           | active              |        23363 | 27.8
+ Client:ClientRead    | idle in transaction |         8465 | 10.1
+ LWLock:WALWrite      | active              |         7080 |  8.4
+ CPU/running          | active              |         5672 |  6.7
+ IO:WalSync           | active              |         4178 |  5.0
+ CPU/running          | idle in transaction |         1632 |  1.9
+ Client:ClientRead    | active              |          779 |  0.9
+ LWLock:WALWrite      | idle in transaction |           79 |  0.1
+ IO:DataFileExtend    | active              |           40 |  0.0
+ IO:WalWrite          | active              |           34 |  0.0
+ LWLock:LockManager   | active              |           17 |  0.0
+ IO:WalWrite          | idle in transaction |           12 |  0.0
+ IO:WalSync           | idle in transaction |           11 |  0.0
+ Lock:extend          | active              |            3 |  0.0
+ LWLock:BufferContent | active              |            3 |  0.0
+ IO:DataFileExtend    | idle in transaction |            2 |  0.0
+ Lock:tuple           | idle in transaction |            2 |  0.0
+ Lock:transactionid   | idle in transaction |            1 |  0.0
+
+== 3. commit-flush overlap (backends in WAL flush per sample) ==
+ max_flushing | avg_flushing | samples_flushing_ge2 | max_in_tx | avg_in_tx 
+--------------+--------------+----------------------+-----------+-----------
+            8 |        2.132 |                 3047 |        16 |     15.75
+

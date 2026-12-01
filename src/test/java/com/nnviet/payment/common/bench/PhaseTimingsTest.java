@@ -28,8 +28,6 @@ class PhaseTimingsTest {
         t.mark(Mark.CONN_END);
         t.mark(Mark.ROW_START);
         t.mark(Mark.ROW_END);
-        t.mark(Mark.LOCK_START);
-        t.mark(Mark.LOCK_END);
         t.mark(Mark.COMMIT_START);
         t.mark(Mark.COMMIT_END);
         t.recordIfComplete();
@@ -62,14 +60,13 @@ class PhaseTimingsTest {
         assertEquals(1.0, stat(snap, "W_queue", "mean_us"));
         assertEquals(1.0, stat(snap, "W_conn", "mean_us"));
         assertEquals(1.0, stat(snap, "W_row", "mean_us"));
-        assertEquals(1.0, stat(snap, "W_lock", "mean_us"));
         assertEquals(1.0, stat(snap, "H_work", "mean_us"));
         assertEquals(1.0, stat(snap, "H_commit", "mean_us"));
         assertEquals(2.0, stat(snap, "H", "mean_us"), "H = H_work + H_commit");
     }
 
     @Test
-    void transactionThatNeverTookTheChainLockIsNotRecorded() {
+    void transactionThatNeverLockedTheWalletRowsIsNotRecorded() {
         PhaseTimings t = new PhaseTimings(true, 10, new StepClock()::read);
         t.begin(t.now());
         t.mark(Mark.CONN_START);
@@ -84,14 +81,12 @@ class PhaseTimingsTest {
     @Test
     void clearPreventsStaleMarksLeakingIntoTheNextTransaction() {
         PhaseTimings t = new PhaseTimings(true, 10, new StepClock()::read);
-        // a transfer that rolls back after taking the lock: marks set, never recorded
+        // a transfer that rolls back after locking its rows: marks set, never recorded
         t.begin(t.now());
         t.mark(Mark.ROW_START);
         t.mark(Mark.ROW_END);
-        t.mark(Mark.LOCK_START);
-        t.mark(Mark.LOCK_END);
         t.clear();
-        // next transaction on the same thread (e.g. relay) commits without row/lock marks
+        // next transaction on the same thread (e.g. relay) commits without row marks
         t.begin(t.now());
         t.mark(Mark.CONN_START);
         t.mark(Mark.CONN_END);

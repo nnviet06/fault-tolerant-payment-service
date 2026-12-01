@@ -6,8 +6,6 @@ import com.nnviet.payment.ledger.HoldRepository;
 import com.nnviet.payment.ledger.LedgerRepository;
 import com.nnviet.payment.ledger.task.AcquireHoldTask;
 import com.nnviet.payment.ledger.task.AppendLedgerEntryTask;
-import com.nnviet.payment.ledger.task.CreditTask;
-import com.nnviet.payment.ledger.task.DebitTask;
 import com.nnviet.payment.ledger.task.SettleHoldTask;
 import com.nnviet.payment.ledger.task.ValidateBalanceTask;
 import com.nnviet.payment.outbox.OutboxWriter;
@@ -40,20 +38,18 @@ class CreditOverflowTest {
     private final WalletRepository wallets = new WalletRepository();
     private final HoldRepository holds = new HoldRepository();
     private final ValidateBalanceTask validateBalance = new ValidateBalanceTask();
-    private final DebitTask debit = new DebitTask(wallets);
-    private final CreditTask credit = new CreditTask(wallets);
     private final AppendLedgerEntryTask appendEntry =
             new AppendLedgerEntryTask(new LedgerRepository());
     private final OutboxWriter outbox = new OutboxWriter();
 
     private final DepositWorkflow deposit =
-            new DepositWorkflow(wallets, credit, appendEntry, outbox);
+            new DepositWorkflow(wallets, appendEntry, outbox);
     private final TransferWorkflow transfer =
-            new TransferWorkflow(wallets, validateBalance, debit, credit, appendEntry, outbox);
+            new TransferWorkflow(wallets, validateBalance, appendEntry, outbox);
     private final HoldWorkflow hold = new HoldWorkflow(
             wallets, validateBalance, new AcquireHoldTask(wallets, holds), outbox);
     private final CommitHoldWorkflow commitHold = new CommitHoldWorkflow(
-            wallets, holds, new SettleHoldTask(wallets, holds), debit, credit, appendEntry, outbox);
+            wallets, holds, new SettleHoldTask(wallets, holds), appendEntry, outbox);
 
     @BeforeAll
     static void requireDb() throws Exception {

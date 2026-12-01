@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -53,11 +54,11 @@ class LedgerRepositoryTest {
         try (Connection conn = TestDb.open()) {
             conn.setAutoCommit(false);
             LedgerEntry first = ledger.append(conn, LedgerEntry.DEPOSIT,
-                    null, walletA, 100, null, "k1");
+                    null, locked(conn, walletA), 100, null, "k1");
             LedgerEntry second = ledger.append(conn, LedgerEntry.DEPOSIT,
-                    null, walletA, 200, null, "k2");
+                    null, locked(conn, walletA), 200, null, "k2");
             LedgerEntry third = ledger.append(conn, LedgerEntry.WITHDRAWAL,
-                    walletA, null, 50, null, "k3");
+                    locked(conn, walletA), null, 50, null, "k3");
             conn.commit();
 
             // positions in wallet A's chain, whichever side A is on
@@ -73,6 +74,7 @@ class LedgerRepositoryTest {
             conn.commit();
             assertTrue(result.valid(), String.valueOf(result.reason()));
             assertEquals(3, result.checkedCount());
+            assertEquals(250, balance(conn, walletA), "100 + 200 - 50, written with the rows");
         }
     }
 
@@ -81,11 +83,11 @@ class LedgerRepositoryTest {
         try (Connection conn = TestDb.open()) {
             conn.setAutoCommit(false);
             LedgerEntry depositA = ledger.append(conn, LedgerEntry.DEPOSIT,
-                    null, walletA, 500, null, "k1");
+                    null, locked(conn, walletA), 500, null, "k1");
             LedgerEntry depositB = ledger.append(conn, LedgerEntry.DEPOSIT,
-                    null, walletB, 300, null, "k2");
+                    null, locked(conn, walletB), 300, null, "k2");
             LedgerEntry transfer = ledger.append(conn, LedgerEntry.TRANSFER,
-                    walletA, walletB, 100, null, "k3");
+                    locked(conn, walletA), locked(conn, walletB), 100, null, "k3");
             conn.commit();
 
             assertEquals(2L, transfer.debitWalletSeq());
@@ -98,6 +100,8 @@ class LedgerRepositoryTest {
             assertTrue(result.valid(), String.valueOf(result.reason()));
             assertEquals(3, result.checkedCount(), "the transfer row is counted once");
             assertEquals(2, result.walletsChecked());
+            assertEquals(400, balance(conn, walletA));
+            assertEquals(400, balance(conn, walletB));
         }
     }
 
@@ -105,10 +109,10 @@ class LedgerRepositoryTest {
     void tamperingWithAnAmountIsDetectedAtTheExactRow() throws Exception {
         try (Connection conn = TestDb.open()) {
             conn.setAutoCommit(false);
-            ledger.append(conn, LedgerEntry.DEPOSIT, null, walletA, 100, null, "k1");
+            ledger.append(conn, LedgerEntry.DEPOSIT, null, locked(conn, walletA), 100, null, "k1");
             LedgerEntry target = ledger.append(conn, LedgerEntry.DEPOSIT,
-                    null, walletA, 200, null, "k2");
-            ledger.append(conn, LedgerEntry.DEPOSIT, null, walletA, 300, null, "k3");
+                    null, locked(conn, walletA), 200, null, "k2");
+            ledger.append(conn, LedgerEntry.DEPOSIT, null, locked(conn, walletA), 300, null, "k3");
             conn.commit();
 
             // the attack: direct SQL edit of a financial field
@@ -129,9 +133,9 @@ class LedgerRepositoryTest {
     void tamperingWithATransferIsDetectedAtThatRow() throws Exception {
         try (Connection conn = TestDb.open()) {
             conn.setAutoCommit(false);
-            ledger.append(conn, LedgerEntry.DEPOSIT, null, walletA, 500, null, "k1");
+            ledger.append(conn, LedgerEntry.DEPOSIT, null, locked(conn, walletA), 500, null, "k1");
             LedgerEntry transfer = ledger.append(conn, LedgerEntry.TRANSFER,
-                    walletA, walletB, 100, null, "k2");
+                    locked(conn, walletA), locked(conn, walletB), 100, null, "k2");
             conn.commit();
 
             try (Statement stmt = conn.createStatement()) {
@@ -150,10 +154,10 @@ class LedgerRepositoryTest {
     void deletingTheNewestLinkIsDetectedWhenTheWalletHeadIsLeftAlone() throws Exception {
         try (Connection conn = TestDb.open()) {
             conn.setAutoCommit(false);
-            ledger.append(conn, LedgerEntry.DEPOSIT, null, walletA, 100, null, "k1");
-            ledger.append(conn, LedgerEntry.DEPOSIT, null, walletA, 200, null, "k2");
+            ledger.append(conn, LedgerEntry.DEPOSIT, null, locked(conn, walletA), 100, null, "k1");
+            ledger.append(conn, LedgerEntry.DEPOSIT, null, locked(conn, walletA), 200, null, "k2");
             LedgerEntry newest = ledger.append(conn, LedgerEntry.DEPOSIT,
-                    null, walletA, 300, null, "k3");
+                    null, locked(conn, walletA), 300, null, "k3");
             conn.commit();
 
             try (Statement stmt = conn.createStatement()) {
@@ -176,11 +180,11 @@ class LedgerRepositoryTest {
     void deletingTheNewestLinkAndRewindingTheHeadIsNotDetected() throws Exception {
         try (Connection conn = TestDb.open()) {
             conn.setAutoCommit(false);
-            ledger.append(conn, LedgerEntry.DEPOSIT, null, walletA, 100, null, "k1");
+            ledger.append(conn, LedgerEntry.DEPOSIT, null, locked(conn, walletA), 100, null, "k1");
             LedgerEntry second = ledger.append(conn, LedgerEntry.DEPOSIT,
-                    null, walletA, 200, null, "k2");
+                    null, locked(conn, walletA), 200, null, "k2");
             LedgerEntry newest = ledger.append(conn, LedgerEntry.DEPOSIT,
-                    null, walletA, 300, null, "k3");
+                    null, locked(conn, walletA), 300, null, "k3");
             conn.commit();
 
             try (Statement stmt = conn.createStatement()) {
@@ -200,8 +204,38 @@ class LedgerRepositoryTest {
     void anEntryCannotDebitAndCreditTheSameWallet() throws Exception {
         try (Connection conn = TestDb.open()) {
             conn.setAutoCommit(false);
+            assertThrows(IllegalStateException.class, () -> ledger.append(conn, LedgerEntry.TRANSFER,
+                    locked(conn, walletA), locked(conn, walletA), 100, null, "k1"));
+            conn.rollback();
+        }
+    }
+
+    @Test
+    void overdraftIsBlockedByTheCheckConstraintEvenWithoutValidation() throws Exception {
+        try (Connection conn = TestDb.open()) {
+            conn.setAutoCommit(false);
+            ledger.append(conn, LedgerEntry.DEPOSIT, null, locked(conn, walletA), 50, null, "k1");
+            conn.commit();
+
+            // bypass ValidateBalanceTask on purpose: the schema must still refuse
+            assertThrows(SQLException.class, () -> ledger.append(conn, LedgerEntry.WITHDRAWAL,
+                    locked(conn, walletA), null, 200, null, "k2"));
+            conn.rollback();
+
+            assertEquals(50, balance(conn, walletA), "balance untouched after the rejected debit");
+            assertEquals(1, ledger.listByWallet(conn, walletA, 10).size(),
+                    "no ledger row for the rejected debit");
+            conn.commit();
+        }
+    }
+
+    @Test
+    void appendRefusesAWalletThatWasNotReadFromTheDatabase() throws Exception {
+        try (Connection conn = TestDb.open()) {
+            conn.setAutoCommit(false);
+            Wallet builtInCode = new Wallet(walletA, "chain-test-a", 0, 0);
             assertThrows(IllegalStateException.class, () -> ledger.append(conn,
-                    LedgerEntry.TRANSFER, walletA, walletA, 100, null, "k1"));
+                    LedgerEntry.DEPOSIT, null, builtInCode, 100, null, "k1"));
             conn.rollback();
         }
     }
@@ -219,13 +253,14 @@ class LedgerRepositoryTest {
             long secondPid = backendPid(second);
 
             // first: A's position 1 on the credit side; its CAS now holds A's row lock
-            ledger.append(first, LedgerEntry.DEPOSIT, null, walletA, 100, null, "k1");
+            ledger.append(first, LedgerEntry.DEPOSIT, null, locked(first, walletA), 100, null, "k1");
 
-            // second: reads the committed head (still 0), inserts A's position 1 on the
-            // debit side, then blocks in its CAS behind first's row lock
+            // second: reads A without the lock (committed head still 0), inserts A's position 1
+            // on the debit side, then blocks in its CAS behind first's row lock
             CompletableFuture<Throwable> secondAppend = CompletableFuture.supplyAsync(() -> {
                 try {
-                    ledger.append(second, LedgerEntry.WITHDRAWAL, walletA, null, 50, null, "k2");
+                    ledger.append(second, LedgerEntry.WITHDRAWAL,
+                            unlocked(second, walletA), null, 50, null, "k2");
                     return null;
                 } catch (Throwable t) {
                     return t;
@@ -244,6 +279,19 @@ class LedgerRepositoryTest {
             assertTrue(result.valid(), String.valueOf(result.reason()));
             assertEquals(1, result.checkedCount());
         }
+    }
+
+    private Wallet locked(Connection conn, UUID id) throws SQLException {
+        return wallets.lockById(conn, id);
+    }
+
+    private long balance(Connection conn, UUID id) throws SQLException {
+        return wallets.findById(conn, id).orElseThrow().balance();
+    }
+
+    /** Skips the row lock on purpose: only for the test that the CAS still holds. */
+    private Wallet unlocked(Connection conn, UUID id) throws SQLException {
+        return wallets.findById(conn, id).orElseThrow();
     }
 
     private static long backendPid(Connection conn) throws Exception {

@@ -130,7 +130,9 @@ def main(raw_dir):
         ts = [r["timings"]["phases"] for r in rs if "timings" in r]
         if not ts:
             continue
-        cells = [f"{med([t[p]['p50_us'] for t in ts]):.0f}" for p in PHASES]
+        # W_lock exists only in runs of builds that read the chain heads separately
+        cells = [f"{med([t[p]['p50_us'] for t in ts]):.0f}" if all(p in t for t in ts) else "-"
+                 for p in PHASES]
         p99 = [t["H_commit"]["p99_us"] for t in ts]
         share = med([t["H_commit"]["mean_us"] / t["H"]["mean_us"] for t in ts if t["H"]["mean_us"]])
         print(f"| {g} | " + " | ".join(cells)

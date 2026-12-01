@@ -5,8 +5,6 @@ import com.nnviet.payment.common.bench.PhaseTimings.Mark;
 import com.nnviet.payment.common.errors.ValidationException;
 import com.nnviet.payment.ledger.LedgerEntry;
 import com.nnviet.payment.ledger.task.AppendLedgerEntryTask;
-import com.nnviet.payment.ledger.task.CreditTask;
-import com.nnviet.payment.ledger.task.DebitTask;
 import com.nnviet.payment.ledger.task.ValidateBalanceTask;
 import com.nnviet.payment.outbox.OutboxWriter;
 import com.nnviet.payment.wallet.Wallet;
@@ -25,18 +23,13 @@ public class TransferWorkflow {
 
     private final WalletRepository wallets;
     private final ValidateBalanceTask validateBalance;
-    private final DebitTask debit;
-    private final CreditTask credit;
     private final AppendLedgerEntryTask appendEntry;
     private final OutboxWriter outbox;
 
     public TransferWorkflow(WalletRepository wallets, ValidateBalanceTask validateBalance,
-                            DebitTask debit, CreditTask credit,
                             AppendLedgerEntryTask appendEntry, OutboxWriter outbox) {
         this.wallets = wallets;
         this.validateBalance = validateBalance;
-        this.debit = debit;
-        this.credit = credit;
         this.appendEntry = appendEntry;
         this.outbox = outbox;
     }
@@ -58,10 +51,8 @@ public class TransferWorkflow {
         }
         PhaseTimings.global().mark(Mark.ROW_END);
         validateBalance.requireAvailable(from, amount);
-        debit.debit(conn, fromWalletId, amount);
-        credit.credit(conn, to, amount);
         LedgerEntry entry = appendEntry.append(conn, LedgerEntry.TRANSFER,
-                fromWalletId, toWalletId, amount, null, idemKey);
+                from, to, amount, null, idemKey);
         outbox.write(conn, "transfer.recorded", entry.toJson());
         return new JsonObject().put("entry", entry.toJson());
     }

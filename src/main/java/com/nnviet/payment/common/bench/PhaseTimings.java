@@ -18,10 +18,7 @@ public final class PhaseTimings {
         CONN_START,   // before getConnection()
         CONN_END,     // connection in hand
         ROW_START,    // before locking the two wallet rows (FOR UPDATE)
-        ROW_END,      // both wallet rows locked
-        // LOCK_*: reading the chain heads (before per-wallet chains: waiting on the global lock)
-        LOCK_START,
-        LOCK_END,
+        ROW_END,      // both wallet rows locked, chain heads read with them
         COMMIT_START, // before conn.commit()
         COMMIT_END    // commit returned (all locks released)
     }
@@ -31,11 +28,10 @@ public final class PhaseTimings {
         W_queue(Mark.SUBMIT, Mark.START),
         W_conn(Mark.CONN_START, Mark.CONN_END),
         W_row(Mark.ROW_START, Mark.ROW_END),
-        W_lock(Mark.LOCK_START, Mark.LOCK_END),
-        H_work(Mark.LOCK_END, Mark.COMMIT_START),
+        H_work(Mark.ROW_END, Mark.COMMIT_START),
         H_commit(Mark.COMMIT_START, Mark.COMMIT_END),
-        // chain position held until commit = H_work + H_commit
-        H(Mark.LOCK_END, Mark.COMMIT_END);
+        // wallet rows held until commit = H_work + H_commit
+        H(Mark.ROW_END, Mark.COMMIT_END);
 
         final Mark from;
         final Mark to;

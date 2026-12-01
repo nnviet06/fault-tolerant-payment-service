@@ -1,6 +1,7 @@
 package com.nnviet.payment.ledger;
 
 import com.nnviet.payment.common.Hashes;
+import com.nnviet.payment.common.Money;
 import com.nnviet.payment.wallet.ChainHead;
 import com.nnviet.payment.wallet.Wallet;
 import io.vertx.core.json.JsonObject;
@@ -18,8 +19,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Append-only ledger. Each wallet has its own hash chain, so a transfer is a link in two chains.
- * A chain only grows under its wallet's row lock, so different wallets append in parallel.
+ * Append-only ledger; a movement's row and its balance changes are written here, from one amount.
+ * Each wallet has its own hash chain, grown only under its row lock, so wallets append in parallel.
  */
 public class LedgerRepository {
 
@@ -31,8 +32,9 @@ public class LedgerRepository {
                     + "idempotency_key, created_at_ms, entry_hash";
 
     /**
-     * Adds the entry as the next link of each wallet's chain. A null wallet is the outside world.
-     * The wallets must be locked in this transaction; their chain heads come from that read.
+     * Records one movement: the ledger row, then per wallet one UPDATE of balance and chain head.
+     * The wallets must be locked in this transaction (heads come from that read); null = outside.
+     * A credit that would pass Long.MAX_VALUE is rejected before anything is written.
      */
     public LedgerEntry append(Connection conn, String entryType, Wallet debitWallet,
                               Wallet creditWallet, long amount, UUID holdId,
@@ -45,6 +47,9 @@ public class LedgerRepository {
         }
         ChainHead debit = headOf(debitWallet);
         ChainHead credit = headOf(creditWallet);
+        if (creditWallet != null) {
+            Money.add(creditWallet.balance(), amount); // throws ValidationException (400)
+        }
         Long debitSeq = debit == null ? null : debit.seq() + 1;
         String debitPrev = debit == null ? null : debit.hash();
         Long creditSeq = credit == null ? null : credit.seq() + 1;
@@ -60,14 +65,14 @@ public class LedgerRepository {
 
         // same id order as the workflows' lock order
         if (debit != null && credit != null && creditWalletId.compareTo(debitWalletId) < 0) {
-            advanceHead(conn, creditWalletId, credit.seq(), creditSeq, entryHash);
-            advanceHead(conn, debitWalletId, debit.seq(), debitSeq, entryHash);
+            moveAndAdvance(conn, creditWalletId, amount, credit.seq(), creditSeq, entryHash);
+            moveAndAdvance(conn, debitWalletId, -amount, debit.seq(), debitSeq, entryHash);
         } else {
             if (debit != null) {
-                advanceHead(conn, debitWalletId, debit.seq(), debitSeq, entryHash);
+                moveAndAdvance(conn, debitWalletId, -amount, debit.seq(), debitSeq, entryHash);
             }
             if (credit != null) {
-                advanceHead(conn, creditWalletId, credit.seq(), creditSeq, entryHash);
+                moveAndAdvance(conn, creditWalletId, amount, credit.seq(), creditSeq, entryHash);
             }
         }
         return new LedgerEntry(seq, entryType, debitWalletId, debitSeq, debitPrev,
@@ -225,17 +230,21 @@ public class LedgerRepository {
     }
 
     /**
-     * Compare-and-set of the wallet's chain head; fails the transaction instead of forking the chain.
-     * This, not the one-sided unique indexes, stops two links taking the same position.
+     * Balance change + compare-and-set of the chain head in one statement; a moved head fails the
+     * transaction instead of forking the chain. The CAS, not the one-sided unique indexes, stops
+     * two links taking the same position. Schema CHECKs still refuse a negative balance.
      */
-    private static void advanceHead(Connection conn, UUID walletId, long expectedSeq,
-                                    long newSeq, String newHash) throws SQLException {
+    private static void moveAndAdvance(Connection conn, UUID walletId, long balanceDelta,
+                                       long expectedSeq, long newSeq, String newHash)
+            throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
-                "UPDATE wallets SET chain_seq = ?, chain_head = ? WHERE id = ? AND chain_seq = ?")) {
-            ps.setLong(1, newSeq);
-            ps.setString(2, newHash);
-            ps.setObject(3, walletId);
-            ps.setLong(4, expectedSeq);
+                "UPDATE wallets SET balance = balance + ?, chain_seq = ?, chain_head = ? "
+                        + "WHERE id = ? AND chain_seq = ?")) {
+            ps.setLong(1, balanceDelta);
+            ps.setLong(2, newSeq);
+            ps.setString(3, newHash);
+            ps.setObject(4, walletId);
+            ps.setLong(5, expectedSeq);
             if (ps.executeUpdate() != 1) {
                 throw new IllegalStateException("chain head of wallet " + walletId
                         + " moved during this append: the caller must hold the wallet row lock");

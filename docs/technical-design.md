@@ -24,7 +24,7 @@ proven by a named torture scenario (`mvn -Ptorture verify` →
 | Hold committed and expired at the same time | Single compare-and-set: `UPDATE holds SET status=? WHERE id=? AND status='ACTIVE'` — exactly one winner | `commit-vs-expiry-race` |
 | Out-of-band tampering with recorded history | Per-wallet SHA-256 hash chains; `GET /ledger/verify` checks every link | `tamper-evidence` |
 | Silent drift between ledger and balances | Balances reproducible from the append-only ledger alone | `ledger-replay-audit` |
-| Application bug violating money invariants | Schema `CHECK` constraints make invalid states unrepresentable (commit aborts) | `DebitCreditTaskTest` |
+| Application bug violating money invariants | Schema `CHECK` constraints make invalid states unrepresentable (commit aborts) | `LedgerRepositoryTest` |
 
 Fault tolerance is a property, not a package: it lives in the transaction
 boundary (`common/db/Tx`), the workflows' locking and claiming order, the

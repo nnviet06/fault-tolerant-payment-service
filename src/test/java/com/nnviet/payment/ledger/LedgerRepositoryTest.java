@@ -74,6 +74,7 @@ class LedgerRepositoryTest {
             conn.commit();
             assertTrue(result.valid(), String.valueOf(result.reason()));
             assertEquals(3, result.checkedCount());
+            assertEquals(250, balance(conn, walletA), "100 + 200 - 50, written with the rows");
         }
     }
 
@@ -99,6 +100,8 @@ class LedgerRepositoryTest {
             assertTrue(result.valid(), String.valueOf(result.reason()));
             assertEquals(3, result.checkedCount(), "the transfer row is counted once");
             assertEquals(2, result.walletsChecked());
+            assertEquals(400, balance(conn, walletA));
+            assertEquals(400, balance(conn, walletB));
         }
     }
 
@@ -208,6 +211,25 @@ class LedgerRepositoryTest {
     }
 
     @Test
+    void overdraftIsBlockedByTheCheckConstraintEvenWithoutValidation() throws Exception {
+        try (Connection conn = TestDb.open()) {
+            conn.setAutoCommit(false);
+            ledger.append(conn, LedgerEntry.DEPOSIT, null, locked(conn, walletA), 50, null, "k1");
+            conn.commit();
+
+            // bypass ValidateBalanceTask on purpose: the schema must still refuse
+            assertThrows(SQLException.class, () -> ledger.append(conn, LedgerEntry.WITHDRAWAL,
+                    locked(conn, walletA), null, 200, null, "k2"));
+            conn.rollback();
+
+            assertEquals(50, balance(conn, walletA), "balance untouched after the rejected debit");
+            assertEquals(1, ledger.listByWallet(conn, walletA, 10).size(),
+                    "no ledger row for the rejected debit");
+            conn.commit();
+        }
+    }
+
+    @Test
     void appendRefusesAWalletThatWasNotReadFromTheDatabase() throws Exception {
         try (Connection conn = TestDb.open()) {
             conn.setAutoCommit(false);
@@ -261,6 +283,10 @@ class LedgerRepositoryTest {
 
     private Wallet locked(Connection conn, UUID id) throws SQLException {
         return wallets.lockById(conn, id);
+    }
+
+    private long balance(Connection conn, UUID id) throws SQLException {
+        return wallets.findById(conn, id).orElseThrow().balance();
     }
 
     /** Skips the row lock on purpose: only for the test that the CAS still holds. */

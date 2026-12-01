@@ -14,8 +14,6 @@ import com.nnviet.payment.ledger.LedgerHandler;
 import com.nnviet.payment.ledger.LedgerRepository;
 import com.nnviet.payment.ledger.task.AcquireHoldTask;
 import com.nnviet.payment.ledger.task.AppendLedgerEntryTask;
-import com.nnviet.payment.ledger.task.CreditTask;
-import com.nnviet.payment.ledger.task.DebitTask;
 import com.nnviet.payment.ledger.task.SettleHoldTask;
 import com.nnviet.payment.ledger.task.ValidateBalanceTask;
 import com.nnviet.payment.ledger.workflow.CommitHoldWorkflow;
@@ -87,22 +85,19 @@ public class MainVerticle extends AbstractVerticle {
         OutboxWriter outboxWriter = new OutboxWriter();
 
         ValidateBalanceTask validateBalance = new ValidateBalanceTask();
-        DebitTask debit = new DebitTask(walletRepo);
-        CreditTask credit = new CreditTask(walletRepo);
         AcquireHoldTask acquireHold = new AcquireHoldTask(walletRepo, holdRepo);
         SettleHoldTask settleHold = new SettleHoldTask(walletRepo, holdRepo);
         AppendLedgerEntryTask appendEntry = new AppendLedgerEntryTask(ledgerRepo);
 
-        DepositWorkflow deposit =
-                new DepositWorkflow(walletRepo, credit, appendEntry, outboxWriter);
+        DepositWorkflow deposit = new DepositWorkflow(walletRepo, appendEntry, outboxWriter);
         WithdrawWorkflow withdraw =
-                new WithdrawWorkflow(walletRepo, validateBalance, debit, appendEntry, outboxWriter);
+                new WithdrawWorkflow(walletRepo, validateBalance, appendEntry, outboxWriter);
         TransferWorkflow transfer = new TransferWorkflow(
-                walletRepo, validateBalance, debit, credit, appendEntry, outboxWriter);
+                walletRepo, validateBalance, appendEntry, outboxWriter);
         HoldWorkflow hold =
                 new HoldWorkflow(walletRepo, validateBalance, acquireHold, outboxWriter);
         CommitHoldWorkflow commitHold = new CommitHoldWorkflow(
-                walletRepo, holdRepo, settleHold, debit, credit, appendEntry, outboxWriter);
+                walletRepo, holdRepo, settleHold, appendEntry, outboxWriter);
         RollbackHoldWorkflow rollbackHold =
                 new RollbackHoldWorkflow(walletRepo, holdRepo, settleHold, outboxWriter);
         ExpireHoldsWorkflow expireHolds = new ExpireHoldsWorkflow(

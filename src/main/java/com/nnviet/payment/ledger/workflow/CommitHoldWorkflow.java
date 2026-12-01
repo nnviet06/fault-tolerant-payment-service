@@ -6,8 +6,6 @@ import com.nnviet.payment.ledger.Hold;
 import com.nnviet.payment.ledger.HoldRepository;
 import com.nnviet.payment.ledger.LedgerEntry;
 import com.nnviet.payment.ledger.task.AppendLedgerEntryTask;
-import com.nnviet.payment.ledger.task.CreditTask;
-import com.nnviet.payment.ledger.task.DebitTask;
 import com.nnviet.payment.ledger.task.SettleHoldTask;
 import com.nnviet.payment.outbox.OutboxWriter;
 import com.nnviet.payment.wallet.Wallet;
@@ -27,19 +25,15 @@ public class CommitHoldWorkflow {
     private final WalletRepository wallets;
     private final HoldRepository holds;
     private final SettleHoldTask settleHold;
-    private final DebitTask debit;
-    private final CreditTask credit;
     private final AppendLedgerEntryTask appendEntry;
     private final OutboxWriter outbox;
 
     public CommitHoldWorkflow(WalletRepository wallets, HoldRepository holds,
-                              SettleHoldTask settleHold, DebitTask debit, CreditTask credit,
+                              SettleHoldTask settleHold,
                               AppendLedgerEntryTask appendEntry, OutboxWriter outbox) {
         this.wallets = wallets;
         this.holds = holds;
         this.settleHold = settleHold;
-        this.debit = debit;
-        this.credit = credit;
         this.appendEntry = appendEntry;
         this.outbox = outbox;
     }
@@ -67,8 +61,6 @@ public class CommitHoldWorkflow {
         if (!won) {
             throw new HoldNotActiveException(holdId);
         }
-        debit.debit(conn, sourceWalletId, hold.amount());
-        credit.credit(conn, destination, hold.amount());
         LedgerEntry entry = appendEntry.append(conn, LedgerEntry.HOLD_COMMIT,
                 source, destination, hold.amount(), holdId, idemKey);
         outbox.write(conn, "hold.committed", entry.toJson());

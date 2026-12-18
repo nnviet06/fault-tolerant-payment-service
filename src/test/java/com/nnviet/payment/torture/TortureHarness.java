@@ -190,6 +190,21 @@ public final class TortureHarness {
         }
     }
 
+    public static String queryString(String sql, Object... params) {
+        try (Connection conn = TestDb.open();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int i = 0; i < params.length; i++) {
+                ps.setObject(i + 1, params[i]);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getString(1);
+            }
+        } catch (Exception e) {
+            throw new RuntimeException("probe query failed: " + sql, e);
+        }
+    }
+
     public static Map<String, Long> holdStatusCounts() {
         Map<String, Long> counts = new HashMap<>();
         try (Connection conn = TestDb.open();

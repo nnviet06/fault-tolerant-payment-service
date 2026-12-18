@@ -83,6 +83,10 @@ CREATE TABLE IF NOT EXISTS outbox (
     published_at TIMESTAMPTZ,
     attempts     INT NOT NULL DEFAULT 0
 );
+-- A relay leases the rows it claims; the token says which claim owns them.
+-- A lease left by a crashed relay expires, and the rows are claimed again.
+ALTER TABLE outbox ADD COLUMN IF NOT EXISTS lease_until TIMESTAMPTZ;
+ALTER TABLE outbox ADD COLUMN IF NOT EXISTS lease_token UUID;
 CREATE INDEX IF NOT EXISTS outbox_pending_idx
     ON outbox (id) WHERE published_at IS NULL;
 

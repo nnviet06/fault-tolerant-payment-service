@@ -24,6 +24,7 @@ import com.nnviet.payment.ledger.workflow.RollbackHoldWorkflow;
 import com.nnviet.payment.ledger.workflow.TransferWorkflow;
 import com.nnviet.payment.ledger.workflow.WithdrawWorkflow;
 import com.nnviet.payment.outbox.EventPublisher;
+import com.nnviet.payment.outbox.FaultyEventPublisher;
 import com.nnviet.payment.outbox.FileEventPublisher;
 import com.nnviet.payment.outbox.LoggingEventPublisher;
 import com.nnviet.payment.outbox.OutboxRelay;
@@ -111,8 +112,12 @@ public class MainVerticle extends AbstractVerticle {
         EventPublisher publisher = "file".equalsIgnoreCase(config.publisher())
                 ? new FileEventPublisher(config.eventSinkPath())
                 : new LoggingEventPublisher();
+        if (!config.publisherFault().isEmpty()) {
+            publisher = FaultyEventPublisher.wrap(publisher, config.publisherFault());
+        }
         OutboxRelay relay = new OutboxRelay(
-                tx, outboxRepo, publisher, config.relayIntervalMs(), config.relayBatchSize());
+                tx, outboxRepo, publisher, config.relayIntervalMs(), config.relayBatchSize(),
+                config.relayPublishTimeoutMs(), config.relayLeaseMs(), config.relayPublishThreads());
 
         WalletHandler walletHandler = new WalletHandler(new WalletService(tx, walletRepo));
         LedgerHandler ledgerHandler = new LedgerHandler(tx, idempotency, ledgerRepo,

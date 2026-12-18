@@ -39,7 +39,10 @@ class KillAfterPublishTortureIT {
                     "CHAOS_HALT_AT", "relay-after-publish-before-mark",
                     "PUBLISHER", "file",
                     "EVENT_SINK_PATH", sink.toString(),
-                    "RELAY_INTERVAL_MS", "200"))) {
+                    "RELAY_INTERVAL_MS", "200",
+                    // this process writes the lease, so its lease decides when the restart may retry
+                    "RELAY_PUBLISH_TIMEOUT_MS", "1000",
+                    "RELAY_LEASE_MS", "2000"))) {
                 armed.awaitHealthy(Duration.ofSeconds(30));
                 String wallet = TortureHarness.createWallet(PORT, "dup-victim");
                 TortureHarness.HttpResult deposit =
@@ -55,12 +58,12 @@ class KillAfterPublishTortureIT {
             long pendingAfterCrash = TortureHarness.queryLong(
                     "SELECT count(*) FROM outbox WHERE published_at IS NULL");
             metrics.put("events published before crash", String.valueOf(publishedBeforeCrash));
-            metrics.put("outbox still pending after crash (mark rolled back)",
+            metrics.put("outbox still pending after crash (never marked)",
                     String.valueOf(pendingAfterCrash));
             check(failures, publishedBeforeCrash == 1,
                     "exactly one publish must precede the crash, got " + publishedBeforeCrash);
             check(failures, pendingAfterCrash == 1,
-                    "the mark must have rolled back with the crash");
+                    "the event must stay unsent after the crash");
 
             // phase 2: clean restart - the same event goes out again
             try (ServiceProcess restarted = ServiceProcess.start(PORT, Map.of(

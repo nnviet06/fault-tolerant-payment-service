@@ -1,4 +1,4 @@
-# Every push and PR into main runs unit tests and all 9 torture scenarios on docker-compose.yml.
+# Every push and PR into main runs unit tests and all torture scenarios on docker-compose.yml.
 # REQUIRE_DB=true makes a missing Postgres or Redis fail, so skipped tests cannot pass the build.
 name: CI
 

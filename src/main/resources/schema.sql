@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS outbox (
 -- A lease left by a crashed relay expires, and the rows are claimed again.
 ALTER TABLE outbox ADD COLUMN IF NOT EXISTS lease_until TIMESTAMPTZ;
 ALTER TABLE outbox ADD COLUMN IF NOT EXISTS lease_token UUID;
+-- Set when an event used up its tries; the row stays for inspection and is not retried.
+ALTER TABLE outbox ADD COLUMN IF NOT EXISTS dead_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS outbox_pending_idx
     ON outbox (id) WHERE published_at IS NULL;
 

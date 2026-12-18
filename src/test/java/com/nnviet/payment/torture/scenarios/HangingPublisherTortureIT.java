@@ -41,7 +41,9 @@ class HangingPublisherTortureIT {
                 "PUBLISHER_FAULT", "hang-first",
                 "RELAY_INTERVAL_MS", "200",
                 "RELAY_PUBLISH_TIMEOUT_MS", "1000",
-                "RELAY_LEASE_MS", "3000"))) {
+                "RELAY_LEASE_MS", "3000",
+                "RELAY_RETRY_BASE_MS", "100",
+                "RELAY_RETRY_MAX_MS", "200"))) {
             service.awaitHealthy(Duration.ofSeconds(30));
             String wallet = TortureHarness.createWallet(PORT, "hang-victim");
 

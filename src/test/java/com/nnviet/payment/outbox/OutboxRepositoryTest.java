@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -22,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class OutboxRepositoryTest {
 
     private static final long LEASE_MS = 30_000;
+    private static final int MAX_ATTEMPTS = 3;
 
     private final OutboxRepository outbox = new OutboxRepository();
     private final OutboxWriter writer = new OutboxWriter();
@@ -111,6 +113,111 @@ class OutboxRepositoryTest {
         }
     }
 
+    @Test
+    void aFailedTryWaitsBeforeItCanBeClaimedAgain() throws Exception {
+        try (Connection conn = TestDb.open()) {
+            long id = insertEvent(conn);
+            UUID token = UUID.randomUUID();
+            outbox.claim(conn, 10, token, LEASE_MS);
+            outbox.startAttempt(conn, id, token, LEASE_MS);
+
+            assertFalse(outbox.recordFailure(conn, id, token, MAX_ATTEMPTS, 60_000, 120_000));
+
+            assertNull(leaseToken(conn, id));
+            assertNull(column(conn, id, "dead_at", OffsetDateTime.class));
+            assertTrue(waitMs(conn, id) > 55_000, "first wait is the base, 60 s");
+            assertTrue(outbox.claim(conn, 10, UUID.randomUUID(), LEASE_MS).isEmpty());
+        }
+    }
+
+    @Test
+    void theLastFailedTrySetsTheEventAside() throws Exception {
+        try (Connection conn = TestDb.open()) {
+            long id = insertEvent(conn);
+            setAttempts(conn, id, MAX_ATTEMPTS - 1);
+            UUID token = UUID.randomUUID();
+            outbox.claim(conn, 10, token, LEASE_MS);
+            outbox.startAttempt(conn, id, token, LEASE_MS);
+
+            assertTrue(outbox.recordFailure(conn, id, token, MAX_ATTEMPTS, 1, 1));
+
+            assertNotNull(column(conn, id, "dead_at", OffsetDateTime.class));
+            assertEquals(MAX_ATTEMPTS, attempts(conn, id));
+            assertNull(leaseToken(conn, id));
+            assertNull(column(conn, id, "lease_until", OffsetDateTime.class));
+            assertTrue(outbox.claim(conn, 10, UUID.randomUUID(), LEASE_MS).isEmpty());
+        }
+    }
+
+    @Test
+    void aStaleClaimCannotRecordAFailure() throws Exception {
+        try (Connection conn = TestDb.open()) {
+            long id = insertEvent(conn);
+            setAttempts(conn, id, MAX_ATTEMPTS);
+            outbox.claim(conn, 10, UUID.randomUUID(), LEASE_MS);
+
+            assertFalse(outbox.recordFailure(conn, id, UUID.randomUUID(), MAX_ATTEMPTS, 1, 1));
+
+            assertNull(column(conn, id, "dead_at", OffsetDateTime.class));
+            assertNotNull(leaseToken(conn, id));
+        }
+    }
+
+    @Test
+    void theWaitStaysAtTheCapForAHugeAttemptCount() throws Exception {
+        try (Connection conn = TestDb.open()) {
+            long id = insertEvent(conn);
+            setAttempts(conn, id, 1_000_000);
+            UUID token = UUID.randomUUID();
+            outbox.claim(conn, 10, token, LEASE_MS);
+
+            assertFalse(outbox.recordFailure(
+                    conn, id, token, Integer.MAX_VALUE, 1_000, 300_000));
+
+            long waitMs = waitMs(conn, id);
+            assertTrue(waitMs > 295_000 && waitMs <= 300_000, "wait capped at 300 s, got " + waitMs);
+        }
+    }
+
+    @Test
+    void markClearsASetAsideFlag() throws Exception {
+        try (Connection conn = TestDb.open()) {
+            long id = insertEvent(conn);
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE outbox SET dead_at = now() WHERE id = ?")) {
+                ps.setLong(1, id);
+                ps.executeUpdate();
+            }
+
+            outbox.markPublished(conn, id);
+
+            assertNotNull(publishedAt(conn, id));
+            assertNull(column(conn, id, "dead_at", OffsetDateTime.class));
+        }
+    }
+
+    private void setAttempts(Connection conn, long id, int attempts) throws Exception {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE outbox SET attempts = ? WHERE id = ?")) {
+            ps.setInt(1, attempts);
+            ps.setLong(2, id);
+            ps.executeUpdate();
+        }
+    }
+
+    /** How far in the future the row's lease ends, in ms. */
+    private long waitMs(Connection conn, long id) throws Exception {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT (extract(epoch FROM lease_until - now()) * 1000)::bigint "
+                        + "FROM outbox WHERE id = ?")) {
+            ps.setLong(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getLong(1);
+            }
+        }
+    }
+
     private long insertEvent(Connection conn) throws Exception {
         UUID eventId = writer.write(conn, "test.event", new JsonObject().put("n", 1));
         try (PreparedStatement ps = conn.prepareStatement(
@@ -142,7 +249,7 @@ class OutboxRepositoryTest {
     }
 
     private Object publishedAt(Connection conn, long id) throws Exception {
-        return column(conn, id, "published_at", java.time.OffsetDateTime.class);
+        return column(conn, id, "published_at", OffsetDateTime.class);
     }
 
     private Object column(Connection conn, long id, String name, Class<?> type) throws Exception {

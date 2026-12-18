@@ -121,7 +121,8 @@ public class MainVerticle extends AbstractVerticle {
             publisher = FaultyEventPublisher.wrap(publisher, config.publisherFault());
         }
         OutboxRelay relay = new OutboxRelay(
-                tx, outboxRepo, publisher, config.relayIntervalMs(), config.relayBatchSize());
+                tx, outboxRepo, publisher, config.relayIntervalMs(), config.relayBatchSize(),
+                config.relayPublishTimeoutMs(), config.relayLeaseMs(), config.relayPublishThreads());
 
         WalletHandler walletHandler = new WalletHandler(new WalletService(tx, walletRepo));
         LedgerHandler ledgerHandler = new LedgerHandler(tx, idempotency, ledgerRepo,

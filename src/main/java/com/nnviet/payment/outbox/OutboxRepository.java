@@ -18,7 +18,7 @@ public class OutboxRepository {
     }
 
     /**
-     * Leases a batch of unsent rows that no live lease holds, oldest first.
+     * Leases a batch of unsent, not set-aside rows that no live lease holds, oldest first.
      * SKIP LOCKED lets two relays claiming at once take different rows.
      */
     public List<PendingEvent> claim(Connection conn, int limit, UUID token, long leaseMs)
@@ -26,7 +26,8 @@ public class OutboxRepository {
         try (PreparedStatement ps = conn.prepareStatement(
                 "UPDATE outbox SET lease_token = ?, "
                         + "lease_until = now() + ?::float8 * interval '1 millisecond' "
-                        + "WHERE id IN (SELECT id FROM outbox WHERE published_at IS NULL "
+                        + "WHERE id IN (SELECT id FROM outbox "
+                        + "WHERE published_at IS NULL AND dead_at IS NULL "
                         + "AND (lease_until IS NULL OR lease_until < now()) "
                         + "ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED) "
                         + "RETURNING id, event_id, event_type, payload::text AS payload, attempts")) {
@@ -67,13 +68,46 @@ public class OutboxRepository {
         }
     }
 
-    /** Marks sent whoever holds the lease: the event went out, so retrying it would only duplicate. */
+    /**
+     * Marks sent whoever holds the lease: the event went out, so retrying it would only duplicate.
+     * Clears dead_at too, in case another relay set it aside meanwhile.
+     */
     public void markPublished(Connection conn, long id) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
-                "UPDATE outbox SET published_at = now(), lease_until = NULL, lease_token = NULL "
+                "UPDATE outbox SET published_at = now(), dead_at = NULL, "
+                        + "lease_until = NULL, lease_token = NULL "
                         + "WHERE id = ? AND published_at IS NULL")) {
             ps.setLong(1, id);
             ps.executeUpdate();
+        }
+    }
+
+    /**
+     * Records a failed try, if this claim still owns the row. Below maxAttempts the row waits
+     * base * 2^(attempts-1) ms, capped at maxMs, before it can be claimed again; at maxAttempts
+     * it is set aside. Returns true if it was set aside.
+     */
+    public boolean recordFailure(Connection conn, long id, UUID token, int maxAttempts,
+                                 long baseMs, long maxMs) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE outbox SET "
+                        + "dead_at = CASE WHEN attempts >= ? THEN now() END, "
+                        + "lease_until = CASE WHEN attempts >= ? THEN NULL "
+                        // exponent capped first, so a large attempt count cannot overflow
+                        + "ELSE now() + least(?::float8 * power(2, greatest(least(attempts - 1, 30), 0)), "
+                        + "?::float8) * interval '1 millisecond' END, "
+                        + "lease_token = NULL "
+                        + "WHERE id = ? AND lease_token = ? AND published_at IS NULL "
+                        + "RETURNING dead_at IS NOT NULL")) {
+            ps.setInt(1, maxAttempts);
+            ps.setInt(2, maxAttempts);
+            ps.setLong(3, baseMs);
+            ps.setLong(4, maxMs);
+            ps.setLong(5, id);
+            ps.setObject(6, token);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getBoolean(1);
+            }
         }
     }
 

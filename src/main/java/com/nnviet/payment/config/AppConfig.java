@@ -19,7 +19,8 @@ public record AppConfig(
         long sweepIntervalMs,
         int sweepBatchSize,
         String publisher,
-        String eventSinkPath) {
+        String eventSinkPath,
+        String publisherFault) {
 
     public static AppConfig fromEnv() {
         return new AppConfig(
@@ -38,7 +39,8 @@ public record AppConfig(
                 envInt("SWEEP_INTERVAL_MS", 1_000),
                 envInt("SWEEP_BATCH_SIZE", 100),
                 env("PUBLISHER", "log"),
-                env("EVENT_SINK_PATH", "target/events.jsonl"));
+                env("EVENT_SINK_PATH", "target/events.jsonl"),
+                env("PUBLISHER_FAULT", ""));
     }
 
     public String jdbcUrl() {

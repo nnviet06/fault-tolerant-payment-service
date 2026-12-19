@@ -26,6 +26,8 @@ import com.nnviet.payment.ledger.workflow.WithdrawWorkflow;
 import com.nnviet.payment.outbox.EventPublisher;
 import com.nnviet.payment.outbox.FaultyEventPublisher;
 import com.nnviet.payment.outbox.FileEventPublisher;
+import com.nnviet.payment.outbox.KafkaEventPublisher;
+import com.nnviet.payment.outbox.KafkaSettings;
 import com.nnviet.payment.outbox.LoggingEventPublisher;
 import com.nnviet.payment.outbox.OutboxRelay;
 import com.nnviet.payment.outbox.OutboxRepository;
@@ -57,6 +59,7 @@ public class MainVerticle extends AbstractVerticle {
     private static final Logger log = LoggerFactory.getLogger(MainVerticle.class);
 
     private HikariDataSource dataSource;
+    private KafkaEventPublisher kafkaPublisher;
 
     @Override
     public Uni<Void> asyncStart() {
@@ -109,9 +112,7 @@ public class MainVerticle extends AbstractVerticle {
         IdempotencyCache cache = new IdempotencyCache(redis, config.idemCacheTtlSeconds());
         IdempotencyService idempotency = new IdempotencyService(tx, idemRepo, cache);
 
-        EventPublisher publisher = "file".equalsIgnoreCase(config.publisher())
-                ? new FileEventPublisher(config.eventSinkPath())
-                : new LoggingEventPublisher();
+        EventPublisher publisher = createPublisher(config);
         if (!config.publisherFault().isEmpty()) {
             publisher = FaultyEventPublisher.wrap(publisher, config.publisherFault());
         }
@@ -141,6 +142,26 @@ public class MainVerticle extends AbstractVerticle {
                     log.info("payment service listening on port {}", config.httpPort());
                 })
                 .replaceWithVoid();
+    }
+
+    /** PUBLISHER picks where events go: kafka, file (torture sink) or log (default). */
+    private EventPublisher createPublisher(AppConfig config) {
+        switch (config.publisher().toLowerCase()) {
+            case "kafka" -> {
+                KafkaSettings kafka = new KafkaSettings(config.kafkaBootstrap(),
+                        config.kafkaTopic(), config.kafkaMaxBlockMs(),
+                        config.kafkaRequestTimeoutMs(), config.kafkaDeliveryTimeoutMs());
+                kafka.checkFitsWithin(config.relayPublishTimeoutMs());
+                kafkaPublisher = KafkaEventPublisher.create(kafka);
+                return kafkaPublisher;
+            }
+            case "file" -> {
+                return new FileEventPublisher(config.eventSinkPath());
+            }
+            default -> {
+                return new LoggingEventPublisher();
+            }
+        }
     }
 
     /** Timing endpoints for benchmarks; registered only with BENCH_TIMING=true. */
@@ -181,6 +202,13 @@ public class MainVerticle extends AbstractVerticle {
         if (dataSource != null) {
             dataSource.close();
         }
-        return Uni.createFrom().voidItem();
+        if (kafkaPublisher == null) {
+            return Uni.createFrom().voidItem();
+        }
+        // closing waits for in-flight sends, so keep it off the event loop
+        return vertx.executeBlocking(() -> {
+            kafkaPublisher.close();
+            return null;
+        }, false).replaceWithVoid();
     }
 }

@@ -7,6 +7,7 @@
 
   <logger name="com.zaxxer.hikari" level="WARN"/>
   <logger name="io.vertx" level="INFO"/>
+  <logger name="org.apache.kafka" level="WARN"/>
 
   <root level="INFO">
     <appender-ref ref="CONSOLE"/>

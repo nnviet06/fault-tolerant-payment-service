@@ -17,6 +17,12 @@ services:
     volumes: 
      - redis_data:/data
 
+  # image defaults: one broker in KRaft mode, advertised at localhost:9092
+  kafka:
+    image: apache/kafka:4.4.0
+    ports:
+     - "9092:9092"
+
 volumes: 
     redis_data:
     postgres_data:

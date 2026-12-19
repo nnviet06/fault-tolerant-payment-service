@@ -1,5 +1,5 @@
 # Every push and PR into main runs unit tests and all torture scenarios on docker-compose.yml.
-# REQUIRE_DB=true makes a missing Postgres or Redis fail, so skipped tests cannot pass the build.
+# REQUIRE_DB=true makes a missing Postgres, Redis or Kafka fail, so skipped tests cannot pass the build.
 name: CI
 
 on:
@@ -30,19 +30,21 @@ jobs:
           java-version: "17"
           cache: maven
 
-      - name: Start Postgres and Redis (docker-compose.yml)
-        run: docker compose up -d postgres redis
+      - name: Start Postgres, Redis and Kafka (docker-compose.yml)
+        run: docker compose up -d postgres redis kafka
 
-      - name: Wait until Postgres and Redis answer
+      - name: Wait until Postgres, Redis and Kafka answer
         run: |
           for i in $(seq 1 30); do
             if docker compose exec -T postgres pg_isready -U user123 -d userdb \
-               && docker compose exec -T redis redis-cli ping | grep -q PONG; then
+               && docker compose exec -T redis redis-cli ping | grep -q PONG \
+               && docker compose exec -T kafka /opt/kafka/bin/kafka-broker-api-versions.sh \
+                  --bootstrap-server localhost:9092 > /dev/null 2>&1; then
               exit 0
             fi
             sleep 2
           done
-          echo "Postgres/Redis not ready after 60 s"
+          echo "Postgres/Redis/Kafka not ready after 60 s"
           docker compose logs
           exit 1
 

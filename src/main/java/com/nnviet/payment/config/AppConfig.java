@@ -26,7 +26,12 @@ public record AppConfig(
         int sweepBatchSize,
         String publisher,
         String eventSinkPath,
-        String publisherFault) {
+        String publisherFault,
+        String kafkaBootstrap,
+        String kafkaTopic,
+        long kafkaMaxBlockMs,
+        long kafkaRequestTimeoutMs,
+        long kafkaDeliveryTimeoutMs) {
 
     public static AppConfig fromEnv() {
         return new AppConfig(
@@ -52,7 +57,13 @@ public record AppConfig(
                 envInt("SWEEP_BATCH_SIZE", 100),
                 env("PUBLISHER", "log"),
                 env("EVENT_SINK_PATH", "target/events.jsonl"),
-                env("PUBLISHER_FAULT", ""));
+                env("PUBLISHER_FAULT", ""),
+                env("KAFKA_BOOTSTRAP", "localhost:9092"),
+                env("KAFKA_TOPIC", "payment-events"),
+                // together under RELAY_PUBLISH_TIMEOUT_MS, checked at boot
+                envInt("KAFKA_MAX_BLOCK_MS", 1_000),
+                envInt("KAFKA_REQUEST_TIMEOUT_MS", 1_500),
+                envInt("KAFKA_DELIVERY_TIMEOUT_MS", 2_500));
     }
 
     public String jdbcUrl() {

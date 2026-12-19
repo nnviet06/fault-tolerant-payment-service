@@ -4,7 +4,7 @@ import io.smallrye.mutiny.Uni;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Default publisher until Kafka lands: the event stream goes to the log. */
+/** Default publisher: the event stream goes to the log. */
 public class LoggingEventPublisher implements EventPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(LoggingEventPublisher.class);

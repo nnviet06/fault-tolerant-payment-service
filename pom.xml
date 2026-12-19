@@ -17,6 +17,7 @@
     <logback.version>1.5.32</logback.version>
     <postgresql.version>42.7.5</postgresql.version>
     <hikaricp.version>6.2.1</hikaricp.version>
+    <kafka.version>4.4.0</kafka.version>
     <main.class>com.nnviet.payment.Main</main.class>
   </properties>
 
@@ -71,6 +72,13 @@
       <groupId>com.zaxxer</groupId>
       <artifactId>HikariCP</artifactId>
       <version>${hikaricp.version}</version>
+    </dependency>
+
+    <!-- Plain Kafka client, not a framework wrapper: the publisher stays framework-free -->
+    <dependency>
+      <groupId>org.apache.kafka</groupId>
+      <artifactId>kafka-clients</artifactId>
+      <version>${kafka.version}</version>
     </dependency>
 
     <!-- Logging: Logback implementation (brings SLF4J API and logback-core) -->
@@ -155,6 +163,7 @@
                 <torture.report>${project.build.directory}/torture-report.md</torture.report>
                 <torture.logs>${project.build.directory}/torture-logs</torture.logs>
                 <torture.sink>${project.build.directory}/torture-sink</torture.sink>
+                <torture.compose>${project.basedir}/docker-compose.yml</torture.compose>
               </systemPropertyVariables>
             </configuration>
             <executions>

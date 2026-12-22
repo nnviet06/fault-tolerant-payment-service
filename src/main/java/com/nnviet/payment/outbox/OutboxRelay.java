@@ -20,12 +20,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Leases a batch of unsent rows, then publishes them one by one with no transaction open.
  * Each try is counted before it runs; a publish is cut off after a timeout. A failed event
- * waits longer after each try, and is set aside after the last one. At-least-once: a crash
- * or failure leaves the row unsent, and it goes out again once its lease is free.
+ * waits longer after each try. Only failures the publisher blames on the event count toward
+ * setting it aside; a down broker is retried for good. At-least-once: a crash or failure
+ * leaves the row unsent, and it goes out again once its lease is free.
  */
 public class OutboxRelay {
 
-    /** Relay tuning; checked at boot so a bad value fails fast. */
+    /**
+     * Relay tuning; checked at boot so a bad value fails fast.
+     * maxAttempts limits the failures the event caused, not every try.
+     */
     public record Settings(long intervalMs, int batchSize, long publishTimeoutMs, long leaseMs,
                            int publishThreads, int maxAttempts, long retryBaseMs,
                            long retryMaxMs) {
@@ -124,9 +128,9 @@ public class OutboxRelay {
                                 "lease on outbox row " + p.id() + " was taken over"));
                     }
                     return publishBounded(p)
-                            // only a failed publish counts against the event, not a lost
-                            // lease or a failed mark after the event went out
-                            .onFailure().call(failure -> recordFailure(p, token))
+                            // only a failed publish is recorded, not a lost lease or a
+                            // failed mark after the event went out
+                            .onFailure().call(failure -> recordFailure(p, token, failure))
                             .invoke(() -> Chaos.point(Chaos.RELAY_AFTER_PUBLISH_BEFORE_MARK))
                             .chain(() -> tx.inTx(conn -> {
                                 repository.markPublished(conn, p.id());
@@ -148,8 +152,15 @@ public class OutboxRelay {
                 .orTimeout(settings.publishTimeoutMs(), TimeUnit.MILLISECONDS));
     }
 
-    private Uni<Boolean> recordFailure(OutboxRepository.PendingEvent p, UUID token) {
-        return tx.inTx(conn -> repository.recordFailure(conn, p.id(), token,
+    private Uni<Boolean> recordFailure(OutboxRepository.PendingEvent p, UUID token,
+                                       Throwable failure) {
+        boolean counts = countsAgainstEvent(failure);
+        if (!counts) {
+            // the only trace of an event retried for good, e.g. a long outage or a bad config
+            log.warn("outbox event {} failed try {}, will retry: {}",
+                    p.eventId(), p.attempts() + 1, failure.toString());
+        }
+        return tx.inTx(conn -> repository.recordFailure(conn, p.id(), token, counts,
                         settings.maxAttempts(), settings.retryBaseMs(), settings.retryMaxMs()))
                 .invoke(setAside -> {
                     if (setAside) {
@@ -157,6 +168,16 @@ public class OutboxRelay {
                                 p.eventId(), settings.maxAttempts());
                     }
                 });
+    }
+
+    /** True only for PermanentPublishException, looked for through any wrapping exceptions. */
+    static boolean countsAgainstEvent(Throwable failure) {
+        for (Throwable t = failure; t != null; t = t.getCause()) {
+            if (t instanceof PermanentPublishException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Uni<Void> releaseUnsent(List<OutboxRepository.PendingEvent> claimed, UUID token) {

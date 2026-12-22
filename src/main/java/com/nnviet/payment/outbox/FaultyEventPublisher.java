@@ -49,8 +49,8 @@ public class FaultyEventPublisher implements EventPublisher {
             if (mode == Mode.POISON_FIRST) {
                 poisoned.compareAndSet(null, event.eventId());
                 return event.eventId().equals(poisoned.get())
-                        ? Uni.createFrom().failure(new IllegalStateException(
-                                "injected poison event " + event.eventId()))
+                        ? Uni.createFrom().failure(new PermanentPublishException(
+                                "injected poison event " + event.eventId(), null))
                         : delegate.publish(event);
             }
             int call = calls.incrementAndGet();

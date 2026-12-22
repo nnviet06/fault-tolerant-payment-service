@@ -4,13 +4,16 @@ import io.smallrye.mutiny.Uni;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.errors.RecordTooLargeException;
+import org.apache.kafka.common.errors.SerializationException;
 
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 
 /**
  * Sends each event to one Kafka topic, keyed by eventId, so no ordering is promised.
- * A publish completes once the broker acks; a failure carries Kafka's own exception.
+ * A publish completes once the broker acks. Errors caused by the event itself become
+ * PermanentPublishException; every other Kafka error is passed on as is, to be retried.
  */
 public class KafkaEventPublisher implements EventPublisher, AutoCloseable {
 
@@ -45,13 +48,21 @@ public class KafkaEventPublisher implements EventPublisher, AutoCloseable {
                 if (error == null) {
                     acked.complete(null);
                 } else {
-                    acked.completeExceptionally(error);
+                    acked.completeExceptionally(classify(error));
                 }
             });
         } catch (RuntimeException e) {
-            acked.completeExceptionally(e);
+            acked.completeExceptionally(classify(e));
         }
         return acked;
+    }
+
+    // short on purpose: a wrong "permanent" sets a healthy event aside, a missed one only retries
+    private static Throwable classify(Throwable error) {
+        if (error instanceof RecordTooLargeException || error instanceof SerializationException) {
+            return new PermanentPublishException("kafka rejected the event", error);
+        }
+        return error;
     }
 
     /** Bounded, since a plain close() waits forever for a dead broker. Blocking: keep off the event loop. */

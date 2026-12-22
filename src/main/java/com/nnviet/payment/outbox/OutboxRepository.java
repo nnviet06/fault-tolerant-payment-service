@@ -83,28 +83,35 @@ public class OutboxRepository {
     }
 
     /**
-     * Records a failed try, if this claim still owns the row. Below maxAttempts the row waits
-     * base * 2^(attempts-1) ms, capped at maxMs, before it can be claimed again; at maxAttempts
-     * it is set aside. Returns true if it was set aside.
+     * Records a failed try, if this claim still owns the row. The row waits
+     * base * 2^(attempts-1) ms, capped at maxMs, before it can be claimed again. A counted
+     * failure adds to failures, and the one reaching maxFailures sets the row aside instead.
+     * Returns true if it was set aside.
      */
-    public boolean recordFailure(Connection conn, long id, UUID token, int maxAttempts,
-                                 long baseMs, long maxMs) throws SQLException {
+    public boolean recordFailure(Connection conn, long id, UUID token, boolean counts,
+                                 int maxFailures, long baseMs, long maxMs) throws SQLException {
+        // SET reads the old failures, hence the + 1
+        String setAside = "(? AND failures + 1 >= ?)";
         try (PreparedStatement ps = conn.prepareStatement(
                 "UPDATE outbox SET "
-                        + "dead_at = CASE WHEN attempts >= ? THEN now() END, "
-                        + "lease_until = CASE WHEN attempts >= ? THEN NULL "
+                        + "failures = failures + CASE WHEN ? THEN 1 ELSE 0 END, "
+                        + "dead_at = CASE WHEN " + setAside + " THEN now() END, "
+                        + "lease_until = CASE WHEN " + setAside + " THEN NULL "
                         // exponent capped first, so a large attempt count cannot overflow
                         + "ELSE now() + least(?::float8 * power(2, greatest(least(attempts - 1, 30), 0)), "
                         + "?::float8) * interval '1 millisecond' END, "
                         + "lease_token = NULL "
                         + "WHERE id = ? AND lease_token = ? AND published_at IS NULL "
                         + "RETURNING dead_at IS NOT NULL")) {
-            ps.setInt(1, maxAttempts);
-            ps.setInt(2, maxAttempts);
-            ps.setLong(3, baseMs);
-            ps.setLong(4, maxMs);
-            ps.setLong(5, id);
-            ps.setObject(6, token);
+            ps.setBoolean(1, counts);
+            ps.setBoolean(2, counts);
+            ps.setInt(3, maxFailures);
+            ps.setBoolean(4, counts);
+            ps.setInt(5, maxFailures);
+            ps.setLong(6, baseMs);
+            ps.setLong(7, maxMs);
+            ps.setLong(8, id);
+            ps.setObject(9, token);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() && rs.getBoolean(1);
             }

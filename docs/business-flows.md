@@ -1,88 +1,83 @@
 # Business Flows
 
-What this service does, in domain terms only. For how it is built, see
+What this service does, in domain terms. For how it is built, see
 [technical-design.md](technical-design.md).
 
-## What this service is
+## Overview
 
-An internal **wallet and payment ledger**: it keeps customer balances, moves
-money between wallets, reserves money for pending purchases, and keeps a
-permanent, tamper-evident record of every movement. Other systems (payout,
-notifications, analytics) learn about movements through events it publishes.
+An internal wallet service. It keeps customer balances, moves money between
+wallets, reserves money for pending payments, and records every movement. Other
+systems, such as notifications or analytics, follow along through events.
 
-There is a single currency, and every amount is a whole number of the smallest
-currency unit (like cents). There are no fractional amounts, ever.
+There is one currency, and every amount is a whole number of its smallest unit
+(like cents).
 
 ## Concepts
 
 | Term | Meaning |
 |---|---|
-| **Wallet** | An account holding money for one owner. |
-| **Balance** | Everything the wallet owns right now. |
-| **Held amount** | The part of the balance reserved by active holds. |
-| **Available** | Balance minus held amount — what can actually be spent. |
-| **Movement** | Money changing place: a deposit, withdrawal, transfer, or hold capture. |
-| **Hold** | A temporary reservation of funds with a deadline: "keep 50 aside until this purchase settles." |
-| **Ledger** | The permanent, append-only record of all movements. Nothing in it is ever edited or deleted. |
-| **Event** | A notification that a movement or hold change happened, for other systems to consume. |
+| **Wallet** | An account holding one owner's money |
+| **Balance** | All the money in the wallet, including held money |
+| **Held amount** | The part of the balance reserved by active holds |
+| **Available** | Balance minus held amount: what can be spent now |
+| **Movement** | Money changing place: a deposit, withdrawal, transfer, or committed hold |
+| **Hold** | A reservation with a deadline, such as "keep 50 aside until this order ships" |
+| **Ledger** | The append-only record of all movements |
+| **Event** | A message telling other systems about a movement or a change to a hold |
 
 ## Flows
 
-### Opening a wallet
-A wallet is created with an owner name and starts empty. Reading a wallet
-shows its balance, held amount, and available amount.
+| Flow | What happens | Refused when |
+|---|---|---|
+| **Open a wallet** | A new wallet starts empty | The owner name is missing |
+| **Deposit** | Money enters a wallet from outside | The balance would pass the maximum |
+| **Withdraw** | Money leaves a wallet to the outside | The available amount is too small |
+| **Transfer** | Money moves between two wallets in one step | The sender's available amount is too small, or both wallets are the same |
+| **Hold** | Money is reserved for a later payment | The available amount is too small |
 
-### Deposit / Withdrawal
-A deposit adds money from outside; a withdrawal sends money outside. A
-withdrawal is refused when the available amount is too small — being "almost
-enough" does not count, and reserved (held) money cannot be withdrawn.
+### Life of a hold
 
-### Transfer
-Moves money from one wallet to another in a single all-or-nothing step. There
-is no moment where the money has left one wallet and not yet arrived in the
-other. A transfer is refused if the sender's available amount is too small.
+Creating a hold reserves an amount for up to 24 hours. The money stays in the
+balance but can no longer be spent. The hold then ends in exactly one way:
 
-### Hold → capture, release, or expiry
-1. **Create a hold**: reserves an amount on a wallet with a time limit (TTL).
-   The money stays in the balance but stops being available.
-2. Then exactly **one** of three things happens:
-   - **Commit (capture)**: the reserved money moves to a destination wallet.
-     This is the actual payment.
-   - **Rollback (release)**: the reservation is cancelled; the money becomes
-     available again. Nothing moved.
-   - **Expiry**: if the deadline passes first, the service releases the
-     reservation automatically. Nothing moved.
-3. A hold that has already been committed, released, or expired cannot be
-   settled a second time — a late commit against an expired hold is refused.
+| Ending | What happens | Money moves? |
+|---|---|:---:|
+| **Commit** | The full amount goes to another wallet. This is the actual payment. | Yes |
+| **Rollback** | The hold is cancelled and the money is available again | No |
+| **Expiry** | The deadline passes and the service releases the money by itself | No |
 
-## Guarantees for API consumers
+Example: a wallet has 100 and a hold of 30 is created. The balance is still 100,
+but only 70 is available. After a commit the balance is 70. After a rollback or
+expiry, the full 100 is available again.
 
-1. **A retried request never charges twice.** Every money operation carries a
-   client-chosen `Idempotency-Key`. If the same request is sent again — a
-   nervous user, a client retry, a network duplicate, even many copies at the
-   same instant — the operation happens once, and every copy receives the
-   same answer as the original. Reusing a key for a *different* request is
-   rejected as a client error.
-2. **No overdrafts, no lost money.** Concurrent operations cannot drive a
-   balance negative or make money vanish or appear. Every movement is
-   recorded with both its source and destination, so the books always add up.
-3. **Events are never lost.** Every movement eventually produces its event,
-   even if the service crashes at the worst possible moment. Consumers may
-   occasionally receive the same event twice; each event carries a unique id
-   so duplicates are recognizable and safe to drop.
-4. **History cannot be silently rewritten.** The ledger is append-only, and
-   any after-the-fact modification of a recorded movement — even directly in
-   the database — is detectable by an integrity check.
-5. **Holds cannot leak.** Reserved money is always eventually either captured
-   or returned; a forgotten hold is released automatically at its deadline.
+## Guarantees
 
-## Refusals a client can expect
+- **No double charge:** each money request carries an `Idempotency-Key`. Sending
+  the same request again returns the first answer and moves no more money.
+- **No overdraft:** a wallet cannot spend more than its available amount, even
+  when many requests arrive at once.
+- **No half-finished payment:** a movement happens completely or not at all, even
+  if the service crashes.
+- **No lost event:** every event is kept until it is delivered. It may arrive
+  late, twice, or out of order, so each one has a unique id for spotting
+  duplicates. An event that can never be delivered, such as one that is too
+  large, is set aside to be resent by hand.
+- **Tamper evidence:** an integrity check finds movements that were edited in the
+  database. It does not stop someone with full database access who also rewrites
+  the records that prove the edit.
+- **No stuck hold:** a hold that nobody commits or cancels expires by itself.
 
-| Situation | Outcome |
+## Refused requests
+
+A refused request moves no money.
+
+| Situation | Answer |
 |---|---|
-| Spending more than the available amount | Refused: insufficient funds |
-| Acting on a hold that was already settled or expired | Refused: hold not active |
-| Reusing an `Idempotency-Key` with different request data | Refused: key reuse |
-| Missing `Idempotency-Key` on a money operation | Refused: invalid request |
-| Amounts that are zero, negative, or not whole numbers | Refused: invalid request |
-| A deposit, transfer or hold capture that would push a balance past the maximum | Refused: invalid request, nothing moves |
+| Not enough available money | Insufficient funds |
+| The hold does not exist, or was already committed, cancelled or expired | Hold not active |
+| The same `Idempotency-Key` with different data | Key reuse |
+| The wallet does not exist | Wallet not found |
+| The `Idempotency-Key` is missing | Invalid request |
+| The amount is zero, negative, or not a whole number | Invalid request |
+| The balance would pass the maximum | Invalid request |
+| Sender and receiver are the same wallet | Invalid request |

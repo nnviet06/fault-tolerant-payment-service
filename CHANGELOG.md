@@ -1,64 +1,93 @@
 # Changelog
 
-Notable changes, newest first. Housekeeping commits (README edits, templates,
-gitignore) are left out.
+Notable changes, newest first. Each entry links to the issue that explains the
+problem behind it. Housekeeping commits (README edits, templates, gitignore)
+are left out.
 
 ## Planned
 
-- Keep a slow or always-failing publisher from stalling the outbox (#9, #10).
-- Measure the hold expiry backlog after an outage (#8).
-- Kafka adapter behind the event publisher.
+- Move from Vert.x to Spring Boot ([#16]).
+- Measure the hold expiry backlog after an outage ([#8]).
 
-## 12/2026 — Fewer database calls per transfer (#11)
+## 12/2026 — Broker outage handling ([#21])
 
-- A transfer now makes 9 database calls instead of 12: the chain head is read
-  with the wallet lock, and each wallet's balance and chain head change in one
-  update.
-- Median throughput rose ~25% with 1000 wallets and ~58% with 20 wallets
-  (5 runs each). The pre-set pass criterion was not met at 1000 wallets; the
-  benchmark report (Phase F) explains why the change was kept.
+- Fixed healthy events being set aside during long broker outages by counting only
+  failures caused by the event itself.
 
-## 11/2026 — Reject balance overflow (#7)
+## 12/2026 — Kafka publisher ([#20])
 
-- A deposit, transfer or hold capture that would push a balance past the
-  64-bit limit now returns 400 and writes nothing, instead of a server error.
+- Implemented Kafka in the event publisher, Docker Compose and CI tests.
+- Added two torture scenarios for Kafka: broker outage and crash after publishing.
 
-## 11/2026 — Automated testing suite (#1)
+## 12/2026 — Retry limit for failing events ([#10])
 
-- Unit tests and all 9 torture scenarios run automatically on every push and
-  pull request.
+- Fixed one failing event blocking the events behind it by adding exponential
+  backoff and a limit of 20 failures per event.
+- Added a torture scenario for failing events.
 
-## 11/2026 — Per-wallet hash chains (#4)
+## 12/2026 — Outbox publish timeout ([#9])
 
-- Each wallet now has its own hash chain, replacing the single global chain and
-  its global lock. Median throughput went from ~230 to ~940 transfers/sec with
-  1000 wallets, and from ~230 to ~380 with 20 wallets (5 runs each; ranges in
-  the benchmark report, Phase E).
-- The database schema changed. Local databases must be recreated.
-- The benchmark runner can now alternate between versions that use different
-  schemas.
+- Fixed a stuck publisher blocking the outbox by publishing outside the database
+  transaction, with a lease on each event and a 5-second timeout.
+- Added two torture scenarios for stuck and failing publishers.
 
-## 11/2026 — Throughput bottleneck found (#2)
+## 12/2026 — Fewer database calls per transfer ([#11])
 
-- Added optional per-step timers (`BENCH_TIMING=true`), database sampling, and
-  a benchmark runner with a results summary.
-- Found the limit: the global ledger lock stayed held while each commit waited
-  for the disk, so commits ran one at a time.
+- Reduced database calls per transfer from 12 to 9 by reading the chain head with
+  the wallet lock and updating it together with the balance.
+- Increased median throughput by ~25% (1000 wallets) and ~58% (20 wallets), see the
+  [benchmark report](docs/benchmark-report.md#fewer-database-calls-per-transfer).
+
+## 11/2026 — Reject balance overflow ([#7])
+
+- Fixed a server error on balance overflow by checking the new balance before
+  writing, now returns `400`.
+
+## 11/2026 — Automated tests in CI ([#1])
+
+- Added CI with GitHub Actions to run unit tests and torture scenarios on every
+  push and pull request.
+- Added a check that fails the build when the database is missing.
+
+## 11/2026 — Higher throughput with per-wallet hash chains ([#4])
+
+- Increased median throughput from ~230 to ~940 tps (1000 wallets) and from ~230
+  to ~380 tps (20 wallets) by replacing the global hash chain and its lock with
+  one chain per wallet.
+- Changed the database schema, local databases must be recreated.
+
+## 11/2026 — Throughput bottleneck analysis ([#2])
+
+- Identified the global ledger lock as the bottleneck by timing each step of a
+  transfer and benchmarking with the lock removed.
+- Added step timers and a benchmark runner.
 
 ## 07/2026 — Benchmark report
 
-- Added load and crash-restart benchmark tools, and a report that checks the
-  project's claims against measurements.
+- Added benchmark tools and a report with the first results.
 
 ## 07/2026 — Baseline
 
-- Wallets, deposits, withdrawals, transfers and holds on an append-only,
-  hash-chained ledger.
-- Idempotent money operations (Postgres is the authority, Redis is a cache) and
-  a transactional outbox.
-- 9 torture scenarios that crash, race and tamper with the running service.
+- Implemented wallets, deposits, withdrawals, transfers and holds, using row locks
+  to prevent double-spending.
+- Implemented an append-only ledger with a SHA-256 hash chain to detect tampering.
+- Implemented idempotent requests with keys stored in Postgres and cached in Redis.
+- Implemented a transactional outbox to keep events through a crash.
+- Added 9 torture scenarios.
 
 ## 05/2026 — Project setup
 
-- Maven project with Vert.x, Mutiny and Logback; Docker Compose for Postgres
-  and Redis.
+- Set up Maven with Vert.x, Mutiny and Logback.
+- Set up Docker Compose for Postgres and Redis.
+
+[#1]: https://github.com/nnviet06/fault-tolerant-payment-service/issues/1
+[#2]: https://github.com/nnviet06/fault-tolerant-payment-service/issues/2
+[#4]: https://github.com/nnviet06/fault-tolerant-payment-service/issues/4
+[#7]: https://github.com/nnviet06/fault-tolerant-payment-service/issues/7
+[#8]: https://github.com/nnviet06/fault-tolerant-payment-service/issues/8
+[#9]: https://github.com/nnviet06/fault-tolerant-payment-service/issues/9
+[#10]: https://github.com/nnviet06/fault-tolerant-payment-service/issues/10
+[#11]: https://github.com/nnviet06/fault-tolerant-payment-service/issues/11
+[#16]: https://github.com/nnviet06/fault-tolerant-payment-service/issues/16
+[#20]: https://github.com/nnviet06/fault-tolerant-payment-service/issues/20
+[#21]: https://github.com/nnviet06/fault-tolerant-payment-service/issues/21

@@ -9,6 +9,7 @@
 ![Vert.x](https://img.shields.io/badge/Vert.x-4.5-782A90?logo=eclipsevertdotx&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)
+![Kafka](https://img.shields.io/badge/Kafka-4.4-231F20?logo=apachekafka&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 [Overview](#overview) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Torture suite](#torture-suite) · [Measured](#measured) · [Roadmap](#roadmap) · [Design](docs/technical-design.md)
@@ -17,45 +18,93 @@
 
 ## Overview
 
-A small wallet service built around one question: what happens when many requests hit the same balance at the same instant, or the service crashes halfway through a payment? It supports deposits, withdrawals, transfers and holds, and records every movement in an append-only ledger that can detect tampering.
+A fault-tolerant payment service. On the surface it does simple things: deposit,
+withdraw, transfer, and hold money for a later payment. The real work is
+underneath, in what happens to each payment when something goes wrong.
 
-It has few features on purpose. The work is in keeping money correct when requests race, retry, or crash. Each failure below is reproduced against the real jar by a torture scenario, and CI runs all of them on every push:
+Each payment is atomic and idempotent: concurrent requests, client retries and
+crashes cannot charge twice or leave a balance half updated. Every payment is
+recorded in an append-only ledger, with a hash chain to detect edits.
 
-| Failure | Defense | Result |
-|---|---|---|
-| 100 withdrawals race, funds for 10 | `SELECT ... FOR UPDATE` + `CHECK (balance >= 0)` | 10 succeed, 90 refused, balance 0 |
-| A→B and B→A at once | lock both wallets in UUID order | 100/100 succeed, no deadlock |
-| Client retries 100× | idempotency key claimed inside the money transaction | applied once |
-| Redis down during retries | Postgres is the authority, Redis only a cache | still applied once |
-| Crash after commit, before publish | transactional outbox | event published after restart |
-| Crash after publish, before mark | at-least-once relay + dedup on `event_id` | delivered 2×, applied 1× |
-| Hold commit races TTL expiry | one compare-and-set on hold status | one winner per hold |
-| Ledger row edited in the DB | SHA-256 hash chain | broken `seq` reported |
-| Balances drift from history | append-only ledger | all balances rebuilt from it |
+These are the problems it handles. Each one is reproduced by an automated test
+against the running service, on every push:
 
-Money is `long` minor units end to end. No floating point.
+| What can go wrong | How it is handled |
+|---|---|
+| **Race condition**: many withdrawals at once spend more than the balance | Lock the wallet row, so they are checked one by one |
+| **Deadlock**: two opposite transfers (A→B, B→A) wait for each other | Always lock the two wallets in the same order |
+| **Duplicate request**: a client retry charges twice | Save an idempotency key in the same transaction as the payment |
+| **Cache outage**: Redis goes down | Use Redis only as a cache; Postgres decides |
+| **Lost event**: the service crashes after a payment, before sending its event | Save the event with the payment (outbox) and send it after restart |
+| **Duplicate event**: the service crashes after sending an event, before marking it as sent | Send it again with the same id, so consumers can drop the copy |
+| **Broker outage**: Kafka goes down, or sending an event hangs | Keep accepting payments; events wait in the outbox and are retried |
+| **Poison message**: one event that always fails blocks the others | Retry it with longer waits, then set it aside |
+| A hold is paid and expires at the same moment | Allow only one status change per hold |
+| **Tampering**: someone edits a past payment in the database | Link each wallet's ledger entries in a hash chain, so edits show up |
+| **Data drift**: a balance no longer matches its history | Rebuild every balance from the ledger and compare |
+
+Amounts are whole numbers of the smallest currency unit (like cents), never
+floating point.
 
 ## Quick start
 
 ```bash
-docker compose up -d          # Postgres :5432, Redis :6379
+docker compose up -d          # Postgres :5432, Redis :6379, Kafka :9092
 mvn package
 java -jar target/fault-tolerant-payment-service-0.1.0-SNAPSHOT.jar   # :8080
 ```
 
-Deposit twice with the same key; it applies once:
+### Try it: a retry that does not charge twice
+
+Say a client deposits 5000, loses the connection, and sends the same request
+again. Both requests carry the same `Idempotency-Key`, so the service knows they
+are one payment. The script below creates a wallet, sends the deposit twice, and
+reads the balance.
+
+**Linux and macOS** (needs [jq](https://jqlang.org)):
 
 ```bash
-W=$(curl -s -X POST localhost:8080/wallets -H 'Content-Type: application/json' \
-      -d '{"ownerName":"alice"}' | jq -r .id)
+URL=http://localhost:8080
 
+# 1. create a wallet and keep its id
+WALLET=$(curl -s -X POST $URL/wallets -H 'Content-Type: application/json' \
+  -d '{"ownerName":"alice"}' | jq -r .id)
+
+# 2. send the same deposit twice, with the same key
 for i in 1 2; do
-  curl -s -X POST localhost:8080/deposits -H 'Content-Type: application/json' \
-    -H 'Idempotency-Key: dep-1' -d "{\"walletId\":\"$W\",\"amount\":5000}"; echo
+  curl -s -X POST $URL/deposits -H 'Content-Type: application/json' \
+    -H "Idempotency-Key: deposit-$WALLET" \
+    -d "{\"walletId\":\"$WALLET\",\"amount\":5000}" | jq
 done
 
-curl -s localhost:8080/wallets/$W       # balance 5000, not 10000
+# 3. read the balance
+curl -s $URL/wallets/$WALLET | jq
 ```
+
+**Windows** (PowerShell):
+
+```powershell
+$url = "http://localhost:8080"
+
+# 1. create a wallet and keep its id
+$wallet = (Invoke-RestMethod -Method Post "$url/wallets" `
+  -ContentType "application/json" -Body '{"ownerName":"alice"}').id
+
+# 2. send the same deposit twice, with the same key
+$body = @{ walletId = $wallet; amount = 5000 } | ConvertTo-Json
+1..2 | ForEach-Object {
+  Invoke-RestMethod -Method Post "$url/deposits" -ContentType "application/json" `
+    -Headers @{ "Idempotency-Key" = "deposit-$wallet" } -Body $body | ConvertTo-Json
+}
+
+# 3. read the balance
+Invoke-RestMethod "$url/wallets/$wallet" | ConvertTo-Json
+```
+
+Both deposits get the same answer, and the balance is **5000, not 10000**.
+
+Events go to the log by default. To send them to the `payment-events` topic in
+Kafka, set the environment variable `PUBLISHER=kafka` before starting the service.
 
 <details>
 <summary><b>HTTP surface</b></summary>
@@ -97,8 +146,12 @@ flowchart LR
     end
     A -->|"key already taken"| RP
     O -->|commit| OK(["201"])
-    O -.->|"relay, every 250 ms"| P["EventPublisher"]
+    O -.->|"relay, every 250 ms"| P["Kafka, file or log"]
 ```
+
+The relay sends events after the commit, outside the transaction. If Kafka is
+down, payments continue and events wait in the outbox. With default settings it
+sends up to 200 events per second; beyond that, events go out late.
 
 A hold reserves money without moving it. Only commit writes a ledger entry, and
 every transition goes through one compare-and-set on `status = 'ACTIVE'`:
@@ -122,8 +175,8 @@ src/main/java/com/nnviet/payment/
 ├── common/chaos/        hard-kill points for the torture suite
 ├── wallet/              create and read wallets; never moves money
 ├── ledger/              workflows (one op = one txn) composed of small tasks
-└── outbox/              same-transaction writer, relay, publisher port
-src/test/.../torture/    9 scenarios against the real jar
+└── outbox/              same-transaction writer, relay, publishers (Kafka, file, log)
+src/test/.../torture/    14 scenarios against the real jar
 tools/                   load and restart benchmarks
 ```
 
@@ -137,8 +190,9 @@ mvn -Ptorture verify          # wipes all tables and Redis: dev stores only
 ```
 
 Each scenario runs the shaded jar as a subprocess, attacks it (races, retries,
-`Runtime.halt` at a named point), then checks invariants in Postgres.
-CI runs all 9 on every push and PR. Report: `target/torture-report.md`.
+`Runtime.halt` at a named point, a stopped Kafka broker), then checks invariants
+in Postgres and in the published events. CI runs all 14 on every push and PR.
+Report: `target/torture-report.md`.
 
 ## Measured
 
@@ -150,14 +204,22 @@ One laptop (i7-11800H, 8 cores) running service, Postgres, and Redis. Details:
 | Committed transfers, 1000 wallets | **~1110 tps median** (815–1284), 0 errors | 32 clients, 5 runs |
 | Committed transfers, 20 wallets | **~610 tps median** (497–626), 0 errors | 32 clients, 5 runs |
 | Double-spend race | **0 violations** | 100 concurrent withdrawals |
-| Pending event after a crash | **~30 ms median** (1–53 ms) after restart | 20 restarts, bounded by the 250 ms relay poll |
+| Pending event after a crash | **~30 ms median** (1–53 ms) after restart | 20 restarts, crash before the relay picks the event up |
 
-How throughput got here: a global ledger lock capped transfers at roughly
-200–320 tps (#2). Per-wallet hash chains raised it to 870–980 tps at 1000
-wallets (#4). Cutting database calls per transfer from 12 to 9 (#11) raised
-the median another 25%, though its pre-set pass criterion was not met at 1000
-wallets (Phase F explains why the change was kept). Details:
-[benchmark-report.md](docs/benchmark-report.md), Phases D–F.
+The transfer numbers were measured before the latest outbox changes and have not
+been measured again since.
+
+Two changes brought throughput to this level (1000 wallets, median and range of 5
+runs):
+
+| Change | Before, tps | After, tps |
+|---|---|---|
+| One hash chain per wallet, instead of one global chain that every transfer had to lock ([#4](https://github.com/nnviet06/fault-tolerant-payment-service/issues/4)) | 232 (200–322) | 939 (872–978) |
+| 9 database calls per transfer, instead of 12 ([#11](https://github.com/nnviet06/fault-tolerant-payment-service/issues/11)) | 890 (759–962) | 1112 (815–1284) |
+
+Each row compares two versions in the same session, so numbers from different rows
+do not line up exactly. The second gain is less certain: its before and after
+ranges overlap, although the new version was faster in all 5 rounds.
 
 ## Roadmap
 
@@ -165,19 +227,19 @@ wallets (Phase F explains why the change was kept). Details:
 flowchart LR
     B["Baseline<br/>9/9 torture"]:::done --> CI["CI on every PR<br/>(#1)"]:::done --> BM["Find the bottleneck<br/>(#2)"]:::done --> SH["Per-wallet hash chains<br/>(#4)"]:::done --> DB["Fewer DB calls<br/>per transfer (#11)"]:::done
     CI --> OV["Reject balance overflow<br/>(#7)"]:::done
-    CI --> RH["Harden outbox relay<br/>(#9, #10)"] --> K["Kafka behind<br/>EventPublisher"]
-    CI --> HX["Measure hold expiry<br/>backlog (#8)"]
+    CI --> RH["Harden outbox relay<br/>(#9, #10)"]:::done --> K["Kafka publisher<br/>(#20, #21)"]:::done --> SB["Move to Spring Boot<br/>(#16)"] --> HX["Measure hold expiry<br/>backlog (#8)"]
     classDef done fill:#2da44e,color:#fff,stroke:#2da44e
 ```
 
 | Milestone | Goal | Status |
 |---|---|---|
 | 1. Find the throughput ceiling, then remove it | CI runs all 9 scenarios ([#1](https://github.com/nnviet06/fault-tolerant-payment-service/issues/1)); find the limit ([#2](https://github.com/nnviet06/fault-tolerant-payment-service/issues/2)); per-wallet hash chains ([#4](https://github.com/nnviet06/fault-tolerant-payment-service/issues/4)) | done |
-| 2. Harden the write path, outbox and holds | reject balance overflow ([#7](https://github.com/nnviet06/fault-tolerant-payment-service/issues/7)) and cut database calls per transfer ([#11](https://github.com/nnviet06/fault-tolerant-payment-service/issues/11)): done. Keep a slow publisher from stalling the outbox ([#9](https://github.com/nnviet06/fault-tolerant-payment-service/issues/9)), set aside events that keep failing ([#10](https://github.com/nnviet06/fault-tolerant-payment-service/issues/10)), measure the hold expiry backlog after an outage ([#8](https://github.com/nnviet06/fault-tolerant-payment-service/issues/8)) | in progress |
-| 3. Real broker | Kafka adapter behind the event publisher, dedup proven against it | planned |
+| 2. Harden the write path, outbox and holds | reject balance overflow ([#7](https://github.com/nnviet06/fault-tolerant-payment-service/issues/7)), cut database calls per transfer ([#11](https://github.com/nnviet06/fault-tolerant-payment-service/issues/11)), keep a slow publisher from stalling the outbox ([#9](https://github.com/nnviet06/fault-tolerant-payment-service/issues/9)), set aside events that keep failing ([#10](https://github.com/nnviet06/fault-tolerant-payment-service/issues/10)) | done |
+| 3. Real broker | send events to Kafka ([#20](https://github.com/nnviet06/fault-tolerant-payment-service/issues/20)), survive a broker outage ([#21](https://github.com/nnviet06/fault-tolerant-payment-service/issues/21)) | done |
+| 4. Spring Boot | move from Vert.x with all 14 scenarios still passing ([#16](https://github.com/nnviet06/fault-tolerant-payment-service/issues/16)), then measure the hold expiry backlog after an outage ([#8](https://github.com/nnviet06/fault-tolerant-payment-service/issues/8)) | planned |
 
 Out of scope on purpose: auth, frontend, multi-currency, fraud scoring, fees.
-Full list in [technical-design.md](docs/technical-design.md#out-of-scope-deliberate).
+Full list in [technical-design.md](docs/technical-design.md#out-of-scope).
 
 ## Docs
 

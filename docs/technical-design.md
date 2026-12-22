@@ -5,142 +5,181 @@ How the service is built and why. For what it does in domain terms, see
 [README](../README.md).
 
 Stack: Java 17, Vert.x 4.5 with Mutiny, blocking JDBC (HikariCP), PostgreSQL
-17, Redis 7, Maven. Kafka is planned behind the event publisher interface.
+17, Redis 7, Kafka 4.4 (plain client), Maven.
 
-## Failures and their defenses
+## Failure handling
 
-Each row is reproduced by a named torture scenario (`mvn -Ptorture verify`)
-or test.
+Each row is reproduced by a torture scenario (`mvn -Ptorture verify`) or a unit
+test.
 
-| Failure | Defense | Proven by |
+| What can go wrong | How it is handled | Test |
 |---|---|---|
-| Concurrent withdrawals overspend | Wallet row lock (`SELECT ... FOR UPDATE`); `CHECK (balance >= 0)` as last line | `double-spend-100-concurrent` |
-| Crossed transfers deadlock (A→B and B→A) | Both wallets locked in UUID order | `transfer-deadlock-crossfire` |
-| Client retries apply twice | Idempotency key claimed inside the money transaction; unique key on ledger rows as a second guard | `retry-storm` |
-| Redis down or flushed | Postgres decides; Redis only caches finished responses | `redis-blackout-retry-storm` |
-| Crash between commit and publish | Transactional outbox: the event commits with the movement | `kill-after-commit-before-publish` |
-| Crash between publish and mark-as-sent | At-least-once relay; consumers dedup on event id | `kill-after-publish-before-mark` |
-| Hold committed and expired at once | One compare-and-set on hold status: one winner | `commit-vs-expiry-race` |
-| Recorded history edited in the database | Per-wallet SHA-256 hash chains, checked by `GET /ledger/verify` | `tamper-evidence` |
-| Balances drift from history | Every balance can be rebuilt from the append-only ledger | `ledger-replay-audit` |
-| Credit pushes a balance past the 64-bit limit | Checked against the locked balance before any write; `400`, nothing written | `CreditOverflowTest` |
-| Code bug breaks a money rule | Schema `CHECK` constraints abort the commit | `LedgerRepositoryTest` |
+| **Race condition**: many withdrawals at once overspend a wallet | Row lock on the wallet (`SELECT ... FOR UPDATE`), with `CHECK (balance >= 0)` as a backstop | `double-spend-100-concurrent` |
+| **Deadlock**: two opposite transfers (A→B, B→A) wait for each other | Lock both wallets in UUID order | `transfer-deadlock-crossfire` |
+| **Duplicate request**: a client retry applies twice | Idempotency key claimed in the payment's transaction, with a unique key on the ledger as a backstop | `retry-storm` |
+| **Cache outage**: Redis is down or flushed | Postgres decides; Redis only caches finished responses | `redis-blackout-retry-storm` |
+| **Lost event**: crash after commit, before publishing | Transactional outbox: the event commits with the payment | `kill-after-commit-before-publish` |
+| **Duplicate event**: crash after publishing, before marking it sent | At-least-once delivery; consumers dedup on the event id | `kill-after-publish-before-mark` (file and Kafka) |
+| **Broker outage**: Kafka goes down | Events wait in the outbox and are retried until Kafka is back | `kafka-broker-outage` |
+| **Stuck publisher**: a publish never returns | Publish outside the transaction, with a timeout | `hanging-publisher` |
+| **Temporary publish failure** | Count each try, then retry after a wait | `failing-publisher` |
+| **Poison message**: one event always fails | Exponential backoff, then set aside after 20 failures | `poison-event` |
+| A hold is committed and expires at the same moment | Compare-and-set on the hold status, so only one wins | `commit-vs-expiry-race` |
+| **Tampering**: recorded history is edited in the database | SHA-256 hash chain per wallet, checked by `GET /ledger/verify` | `tamper-evidence` |
+| **Data drift**: a balance no longer matches its history | Rebuild every balance from the append-only ledger and compare | `ledger-replay-audit` |
+| **Integer overflow**: a credit passes the 64-bit limit | Check the new balance before writing, return `400` | `CreditOverflowTest` |
+| A code bug skips the balance check | `CHECK` constraints in the schema abort the transaction | `LedgerRepositoryTest` |
 
-Fault tolerance is a property of the transaction boundary, the locking order,
-the outbox and the schema constraints, not a separate module.
+## Transactions and threads
 
-## Transactions and threading
+One money request is one Postgres transaction. The idempotency key, balances,
+ledger row, outbox event and stored response commit together or not at all.
 
-One money request is one Postgres transaction on one connection: the
-idempotency claim, the balance changes, the ledger row, the outbox event and
-the stored response commit together or not at all.
+- HTTP and timers run on Vert.x event loops.
+- Database work runs on a worker pool with one thread per connection, so a
+  worker never waits for a connection.
+- Publishing runs on its own small pool, so a stuck publisher holds no database
+  connection.
 
-HTTP and timers run on Vert.x event loops. Database work runs on a worker pool
-with one thread per connection, so requests queue for a worker rather than for
-a connection: waiting for a worker is waiting for a connection. Blocking JDBC
-is used instead of a reactive driver on purpose, so the transaction scope
-stays explicit.
+Blocking JDBC is used instead of a reactive driver to keep the start and end of
+each transaction easy to see in the code.
 
-## Schema (5 tables)
+## Schema
 
-- **wallets**: balance, held amount, and the head of the wallet's hash chain.
-  Constraints: balance ≥ 0, held ≥ 0, balance ≥ held.
-- **ledger_entries**: append-only. One row is one balanced movement, with the
-  debit and credit wallet on the same row (an empty side is the outside world).
-- **holds**: reservations, the one mutable money table. Expiry uses the
-  database clock.
-- **outbox**: events waiting to be published, each with a unique event id.
-- **idempotency_keys**: claimed keys with their request hash and stored response.
+Five tables, applied at boot. There is no migration tool.
 
-Money is a 64-bit integer of minor units everywhere. The schema is applied at
-boot; there is no migration tool.
+| Table | Holds |
+|---|---|
+| `wallets` | Balance, held amount, and the latest hash of the wallet's chain |
+| `ledger_entries` | One append-only row per movement, with both the debit and the credit wallet; an empty side means money from or to the outside |
+| `holds` | Reservations and their status |
+| `outbox` | Events, their tries, and whether they were sent or set aside |
+| `idempotency_keys` | Claimed keys, with the request hash and stored response |
+
+Amounts are 64-bit integers in the smallest currency unit. Constraints keep
+balance ≥ 0, held ≥ 0 and balance ≥ held.
 
 ## Locking
 
-Every movement locks its wallet rows first. Operations on two wallets lock
-them in UUID order, so crossed transfers queue instead of deadlocking.
+Every movement locks its wallet rows first, in UUID order when there are two.
 
-- Rejected: optimistic versioning. A 100-way race turns into a retry storm.
-- Rejected: SERIALIZABLE. Every transaction would need a retry wrapper.
+Alternatives rejected:
+- **Optimistic locking:** under heavy contention most attempts fail and retry.
+- **`SERIALIZABLE` isolation:** every transaction would need retry handling.
 
-## Writing a movement
+## Ledger
 
-After locking and validating, one step writes the movement: the ledger row,
-then for each wallet one update that changes the balance and advances the
-wallet's chain head. The ledger row and both balance changes come from the
-same amount in the same step, so they cannot disagree. A credit that would
-pass the 64-bit limit is refused before anything is written.
+One movement is one row holding both wallets, instead of the classic pair of
+debit and credit rows, so an unbalanced movement cannot exist.
 
-A transfer makes 9 database calls (benchmark report, Phase F).
+The ledger row and the balance changes are written in one step from the same
+amount, so they cannot disagree. A transfer makes 9 database calls in total.
+
+**Hash chain.** Each wallet has its own chain: every ledger row stores the hash
+of the previous row of each wallet it touches, so a transfer belongs to two
+chains. Editing a recorded row breaks the chain, and `GET /ledger/verify` reports
+where.
+
+The wallet row lock also keeps the chain in order, so no extra lock is needed.
+The latest hash is stored on the wallet row and updated with the balance, using a
+compare-and-set so two rows cannot take the same place. An earlier version used
+one global chain, whose lock limited throughput
+([#4](https://github.com/nnviet06/fault-tolerant-payment-service/issues/4)).
+
+**Limits.**
+- The hashes use no secret key. Someone with full database access can edit or
+  delete rows, rebuild the affected hashes and wallet rows, and go undetected.
+- Entries are ordered per wallet, not globally.
 
 ## Idempotency
 
-Every money request carries an `Idempotency-Key`. The request hash is built
-from the parsed parameters, so JSON key order does not matter.
+Every money request carries an `Idempotency-Key`.
 
-1. A finished response cached in Redis is replayed at once.
-2. Otherwise the key is claimed as the first step of the money transaction.
-   The winner runs the operation and stores its response before commit. A
-   concurrent duplicate waits for the winner, then replays its response. The
-   same key with a different request is refused (`422`).
-3. A crash before commit undoes the claim and the movement together. A failed
-   request stores nothing, so its retry runs again.
+1. If Redis has the finished response, replay it.
+2. Otherwise, claim the key in Postgres as the first step of the transaction, run
+   the operation, and store the response before commit.
+3. A duplicate arriving meanwhile waits for the first request, then replays its
+   response.
 
-Redis caches finished responses only, never balances. Postgres is the
-authority, so losing Redis costs speed, not correctness.
+Reusing a key with different data returns `422`. The comparison uses the parsed
+parameters, so JSON key order does not matter. A failed request stores nothing,
+so it can be retried with the same key.
+
+Postgres is the authority because a lost key would let a retry charge twice.
+Losing Redis costs speed, not correctness.
 
 ## Transactional outbox
 
-Each event is inserted in the same transaction as its movement. A relay polls
-every 250 ms, publishes pending events and marks them sent. A crash in between
-leaves them pending, so they are published again after restart: delivery is
-at-least-once and consumers dedup on the event id. The publisher is a
-pluggable interface (log and file publishers today).
+Each event is saved in the same transaction as its payment. A relay sends it
+afterwards, in four steps:
 
-Known gap: a slow or always-failing publisher can stall the relay (#9, #10).
+1. **Claim:** every 250 ms, lease up to 50 unsent events for 30 s.
+2. **Count:** record the try and renew the lease before each publish.
+3. **Publish:** send the event with no transaction open, with a 5 s timeout.
+4. **Mark:** record the event as sent.
+
+A crash before step 4 leaves the event unsent. It is claimed again when its lease
+ends, so delivery is at-least-once and consumers dedup on the event id.
+
+**Failed publishes** are retried with exponential backoff, from 1 s up to 5 min.
+The cause decides when to stop:
+
+| Cause | Example | What happens |
+|---|---|---|
+| The event itself | Too large, cannot be serialized | Set aside after 20 failures: kept in the table, no longer retried |
+| Anything else | Broker down, timeout, wrong credentials | Retried until sent, with a warning logged on each failure |
+
+Unknown errors count as "anything else": a wrong guess costs extra retries, not a
+healthy event.
+
+To resend an event that was set aside, after fixing the cause:
+
+```sql
+UPDATE outbox SET dead_at = NULL, failures = 0 WHERE event_id = '...';
+```
+
+**Publishers.** `PUBLISHER` selects `log` (default), `file` or `kafka`. Kafka
+events go to one topic, keyed by event id, and count as sent once all in-sync
+replicas have them. Kafka's own timeouts must end before the relay's 5 s timeout,
+so the relay sees the real error; this is checked at boot.
+
+**Limits.**
+- The relay sends at most 200 events per second with default settings. Above
+  that, events queue in the outbox and go out late.
+- After a crash, events already claimed wait up to 30 s for their lease to end.
+  After a long outage, an event may wait up to 5 min for its next try.
+- A publish that never returns keeps its thread. If all 4 threads are stuck,
+  nothing is sent until a restart. The Kafka publisher avoids this with its own
+  timeouts.
+- Events can arrive out of order.
+- An event that is set aside only logs a warning.
 
 ## Holds
 
-A hold raises the wallet's held amount and writes no ledger row: a
-reservation is not a movement. Commit is the movement and writes one row.
-Commit, rollback and expiry all go through one compare-and-set on the hold's
-status, so only one of them can win. A sweeper expires overdue holds every
-second.
+A hold reserves money by raising the wallet's held amount. It writes no ledger
+row, because no money has moved. Only committing the hold moves money and writes
+one.
 
-## Hash chains
+Commit, rollback and expiry all use one compare-and-set on the hold status, so
+only one can win. A sweeper expires overdue holds every second, using the
+database clock.
 
-Every wallet has its own hash chain. Each ledger row links to the previous row
-of every wallet it touches, so a transfer sits in two chains. Changing any
-recorded field breaks those chains, and `GET /ledger/verify` points at the row.
+## Fault injection
 
-The wallet row lock that prevents double-spend also keeps each chain in
-order, so no global lock is needed. The chain head lives on the wallet row: it
-is read with the lock and advanced in the same update as the balance. That
-update only succeeds if no other transaction moved the head first, which stops
-two rows from taking the same place in a chain.
+Used only by the tests, through environment variables:
 
-Before #4 there was one global chain behind one lock, which #2 showed was the
-throughput limit (benchmark report, Phases D–E).
-
-**Limits.**
-- Deleting a wallet's newest rows is caught only if the wallet row is left
-  alone. Someone with full database access can hide the deletion.
-- Entries are ordered per wallet, not globally.
-- This is tamper evidence, not tamper proofing.
-
-## Chaos points
-
-For tests only: when `CHAOS_HALT_AT` names a point, the process hard-kills
-itself there (after commit, or after publish before mark-as-sent). This makes
-the two crash windows reproducible on demand.
+- `CHAOS_HALT_AT` kills the process at a chosen point: after commit, or after
+  publishing and before marking the event as sent.
+- `PUBLISHER_FAULT` makes the publisher hang, fail a few times, or reject one
+  event every time.
 
 ## Code structure
 
-- A workflow is one business operation in one transaction: lock wallets →
-  validate → write the movement → write the outbox event. Tasks are the small,
-  separately tested steps it uses.
-- Packages are feature-first (`wallet/`, `ledger/`, `outbox/`), with shared
-  mechanisms under `common/`.
+- **Workflow:** one business operation in one transaction. It locks wallets,
+  validates, writes the movement, then writes the outbox event.
+- **Task:** one small step used by workflows, testable on its own.
+- **Packages** follow features (`wallet/`, `ledger/`, `outbox/`), with shared code
+  in `common/`.
 
 ## Out of scope
 

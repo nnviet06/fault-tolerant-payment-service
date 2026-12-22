@@ -14,7 +14,8 @@ Every throughput and timing number in this repo, with how it was measured.
 Results are the median, with the lowest and highest run in brackets. Runs often
 vary by 20–40% on this laptop, and once by 53%, mostly because of occasional slow
 disk writes, so a single run says little. When two versions are compared, their
-runs alternate in the same session.
+runs alternate in the same session. Numbers from different sections come from
+different commits and sessions, so compare them only within a table.
 
 To run one benchmark and summarize the results (this empties Postgres and Redis):
 
@@ -28,8 +29,8 @@ python tools/bench-issue2-summary.py docs/benchmarks/issue-2/raw
 
 ## Baseline (07/2026)
 
-First measurements of the initial version. Each throughput number is a single
-run, so it is rough.
+First measurements of the initial version, at commit `2477d85`. Each throughput
+number is a single run, so it is rough.
 
 | What | Result |
 |---|---|
@@ -51,13 +52,13 @@ event that was already claimed waits up to 30 s first.
 **Method.** Time each step of a transfer, then remove one suspect at a time. Raw
 data: `docs/benchmarks/issue-2/raw/`.
 
-| Test | Wallets | tps |
-|---|---|---|
-| Unchanged | 20 | 307 (255–317) |
-| Unchanged | 1000 | 268 (263–320) |
-| No waiting for the disk at commit | 20 | 499 (492–509) |
-| No global ledger lock (experiment, not merged) | 1000 | 1205 (1145–1265) |
-| Database alone, without the service (16 clients) | – | 3986 (3575–4162) |
+| Test | Commit | Wallets | tps |
+|---|---|---|---|
+| Unchanged | `8aa6aa1` | 20 | 307 (255–317) |
+| Unchanged | `d62f25e` | 1000 | 268 (263–320) |
+| No waiting for the disk at commit | `8aa6aa1` | 20 | 499 (492–509) |
+| No global ledger lock (experiment, not merged) | `9cf8c0e` | 1000 | 1205 (1145–1265) |
+| Database alone, without the service (16 clients) | `d39679c` | – | 3986 (3575–4162) |
 
 **Findings.**
 - The global ledger lock was the bottleneck. Each transfer held it while waiting
@@ -68,8 +69,8 @@ data: `docs/benchmarks/issue-2/raw/`.
 ## Per-wallet hash chains
 
 **Change.** Replaced the global hash chain and its lock with one chain per wallet
-([#4](https://github.com/nnviet06/fault-tolerant-payment-service/issues/4)). Raw
-data: `docs/benchmarks/issue-4/raw/`.
+([#4](https://github.com/nnviet06/fault-tolerant-payment-service/issues/4)).
+Before: `d07ea2d`, after: `9046342`. Raw data: `docs/benchmarks/issue-4/raw/`.
 
 | Wallets | Before, tps | After, tps | Median gain |
 |---|---|---|---|
@@ -88,8 +89,8 @@ data: `docs/benchmarks/issue-4/raw/`.
 
 **Change.** Reduced database calls per transfer from 12 to 9 by reading the chain
 head with the wallet lock and updating it together with the balance
-([#11](https://github.com/nnviet06/fault-tolerant-payment-service/issues/11)). Raw
-data: `docs/benchmarks/issue-11/raw/`.
+([#11](https://github.com/nnviet06/fault-tolerant-payment-service/issues/11)).
+Before: `c63cc5a`, after: `4e982af`. Raw data: `docs/benchmarks/issue-11/raw/`.
 
 **The goal set before the test was not met.** It asked for a median gain of at
 least 10% with 1000 wallets, and no overlap between the before and after ranges.
@@ -110,9 +111,8 @@ before/after pairs.
 
 ## Not measured yet
 
-- **Throughput of the current version.** The latest numbers are from commit
-  `4e982af`. The outbox changed after that and now makes more database updates per
-  event.
+- **Throughput of version 1.0.0.** The latest numbers are from commit `4e982af`.
+  The outbox changed after that and now makes more database updates per event.
 - **Hold expiry after an outage:** how long a backlog of overdue holds takes to
   clear
   ([#8](https://github.com/nnviet06/fault-tolerant-payment-service/issues/8)).

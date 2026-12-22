@@ -16,7 +16,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RAW="$ROOT/docs/benchmarks/issue-2/raw"
 # JAR / JAR_REV: run a jar built from another commit; JAR_REV names that commit in the raw file.
-JAR="${JAR:-$ROOT/target/fault-tolerant-payment-service-0.1.0-SNAPSHOT.jar}"
+# Without JAR, the one service jar in target/ is used, whatever its version.
+if [ -z "${JAR:-}" ]; then
+    shopt -s nullglob
+    jars=("$ROOT"/target/fault-tolerant-payment-service-*.jar)
+    shopt -u nullglob
+    if [ "${#jars[@]}" -eq 1 ]; then JAR="${jars[0]}"; else JAR=""; fi
+fi
 if [ -n "${JAR_REV:-}" ]; then
     REV_LINE="git: $JAR_REV (jar $(basename "$JAR"); checked out: $(git -C "$ROOT" rev-parse --short HEAD))"
 else
@@ -79,7 +85,14 @@ start_service() { # $1 = BENCH_TIMING value, $2 = log file
     echo "service did not become healthy" >&2; return 1
 }
 
+require_jar() {
+    [ -f "$JAR" ] && return 0
+    echo "need exactly one service jar in target/ (run mvn package, or set JAR=<path>)" >&2
+    return 1
+}
+
 run_app() {
+    require_jar
     local label="$1" clients="$2" wallets="$3" timings="$4" sampler="$5"
     local out="$RAW/$label.txt" drv="$LOGDIR/$label.driver.txt" smp="$LOGDIR/$label.sampler.txt"
     reset_stores

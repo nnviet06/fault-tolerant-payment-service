@@ -51,7 +51,7 @@ floating point.
 ```bash
 docker compose up -d          # Postgres :5432, Redis :6379, Kafka :9092
 mvn package
-java -jar target/fault-tolerant-payment-service-0.1.0-SNAPSHOT.jar   # :8080
+java -jar target/fault-tolerant-payment-service-1.0.0.jar   # :8080
 ```
 
 ### Try it: a retry that does not charge twice

@@ -6,6 +6,7 @@ import org.apache.kafka.clients.producer.MockProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.KafkaException;
+import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.AfterEach;
@@ -77,6 +78,19 @@ class KafkaEventPublisherTest {
         ExecutionException failure = assertThrows(ExecutionException.class,
                 () -> done.get(WAIT_S, TimeUnit.SECONDS));
         assertSame(brokerError, failure.getCause());
+    }
+
+    @Test
+    void anEventKafkaRejectsForGoodFailsAsPermanent() throws Exception {
+        CompletableFuture<Void> done = subscribeOnPublishThread(event());
+        awaitSent();
+        RecordTooLargeException tooLarge = new RecordTooLargeException("too large");
+        producer.errorNext(tooLarge);
+
+        ExecutionException failure = assertThrows(ExecutionException.class,
+                () -> done.get(WAIT_S, TimeUnit.SECONDS));
+        assertInstanceOf(PermanentPublishException.class, failure.getCause());
+        assertSame(tooLarge, failure.getCause().getCause());
     }
 
     @Test

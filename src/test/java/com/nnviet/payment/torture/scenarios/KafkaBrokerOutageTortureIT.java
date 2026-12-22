@@ -104,6 +104,10 @@ class KafkaBrokerOutageTortureIT {
             unknown.removeAll(healthyIds);
             long healthySetAside = TortureHarness.queryLong("SELECT count(*) FROM outbox "
                     + "WHERE dead_at IS NOT NULL AND " + HEALTHY, poison);
+            long poisonFailures = TortureHarness.queryLong(
+                    "SELECT failures FROM outbox WHERE event_id = ?::uuid", poison);
+            long healthyFailures = TortureHarness.queryLong(
+                    "SELECT coalesce(sum(failures), 0) FROM outbox WHERE " + HEALTHY, poison);
 
             metrics.put("poison set aside before the outage", String.valueOf(poisonSetAside));
             metrics.put("deposits accepted / sent",
@@ -120,6 +124,8 @@ class KafkaBrokerOutageTortureIT {
             metrics.put("distinct event ids on topic", String.valueOf(topicIds.size()));
             metrics.put("healthy events missing from topic", String.valueOf(missing.size()));
             metrics.put("healthy events set aside", String.valueOf(healthySetAside));
+            metrics.put("counted failures: poison / all healthy events",
+                    poisonFailures + " / " + healthyFailures);
 
             check(failures, poisonSetAside, "the poison must be set aside before the outage");
             check(failures, depositor.error == null, "depositor failed: " + depositor.error);
@@ -129,6 +135,10 @@ class KafkaBrokerOutageTortureIT {
                     "the outage must outlast the try limit, max attempts " + maxHealthyAttempts);
             check(failures, healthySetAside == 0,
                     "no healthy event may be set aside, got " + healthySetAside);
+            check(failures, poisonFailures == MAX_ATTEMPTS,
+                    "the poison must count " + MAX_ATTEMPTS + " failures, got " + poisonFailures);
+            check(failures, healthyFailures == 0,
+                    "an outage must not count against healthy events, got " + healthyFailures);
             check(failures, drained, "healthy events must drain once the broker is back");
             check(failures, missing.isEmpty(), "events missing from the topic: " + missing);
             check(failures, unknown.isEmpty(),

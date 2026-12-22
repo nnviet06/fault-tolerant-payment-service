@@ -121,7 +121,8 @@ class OutboxRepositoryTest {
             outbox.claim(conn, 10, token, LEASE_MS);
             outbox.startAttempt(conn, id, token, LEASE_MS);
 
-            assertFalse(outbox.recordFailure(conn, id, token, MAX_ATTEMPTS, 60_000, 120_000));
+            assertFalse(outbox.recordFailure(
+                    conn, id, token, true, MAX_ATTEMPTS, 60_000, 120_000));
 
             assertNull(leaseToken(conn, id));
             assertNull(column(conn, id, "dead_at", OffsetDateTime.class));
@@ -131,18 +132,18 @@ class OutboxRepositoryTest {
     }
 
     @Test
-    void theLastFailedTrySetsTheEventAside() throws Exception {
+    void theLastCountedFailureSetsTheEventAside() throws Exception {
         try (Connection conn = TestDb.open()) {
             long id = insertEvent(conn);
-            setAttempts(conn, id, MAX_ATTEMPTS - 1);
+            setFailures(conn, id, MAX_ATTEMPTS - 1);
             UUID token = UUID.randomUUID();
             outbox.claim(conn, 10, token, LEASE_MS);
             outbox.startAttempt(conn, id, token, LEASE_MS);
 
-            assertTrue(outbox.recordFailure(conn, id, token, MAX_ATTEMPTS, 1, 1));
+            assertTrue(outbox.recordFailure(conn, id, token, true, MAX_ATTEMPTS, 1, 1));
 
             assertNotNull(column(conn, id, "dead_at", OffsetDateTime.class));
-            assertEquals(MAX_ATTEMPTS, attempts(conn, id));
+            assertEquals(MAX_ATTEMPTS, failures(conn, id));
             assertNull(leaseToken(conn, id));
             assertNull(column(conn, id, "lease_until", OffsetDateTime.class));
             assertTrue(outbox.claim(conn, 10, UUID.randomUUID(), LEASE_MS).isEmpty());
@@ -153,13 +154,35 @@ class OutboxRepositoryTest {
     void aStaleClaimCannotRecordAFailure() throws Exception {
         try (Connection conn = TestDb.open()) {
             long id = insertEvent(conn);
-            setAttempts(conn, id, MAX_ATTEMPTS);
+            // one counted failure away from set-aside, so a wrongly applied update would show
+            setFailures(conn, id, MAX_ATTEMPTS - 1);
             outbox.claim(conn, 10, UUID.randomUUID(), LEASE_MS);
 
-            assertFalse(outbox.recordFailure(conn, id, UUID.randomUUID(), MAX_ATTEMPTS, 1, 1));
+            assertFalse(outbox.recordFailure(
+                    conn, id, UUID.randomUUID(), true, MAX_ATTEMPTS, 1, 1));
 
             assertNull(column(conn, id, "dead_at", OffsetDateTime.class));
+            assertEquals(MAX_ATTEMPTS - 1, failures(conn, id));
             assertNotNull(leaseToken(conn, id));
+        }
+    }
+
+    @Test
+    void anUncountedFailureNeverSetsTheEventAside() throws Exception {
+        try (Connection conn = TestDb.open()) {
+            long id = insertEvent(conn);
+            setAttempts(conn, id, MAX_ATTEMPTS * 10);
+            setFailures(conn, id, MAX_ATTEMPTS - 1);
+            UUID token = UUID.randomUUID();
+            outbox.claim(conn, 10, token, LEASE_MS);
+            outbox.startAttempt(conn, id, token, LEASE_MS);
+
+            assertFalse(outbox.recordFailure(
+                    conn, id, token, false, MAX_ATTEMPTS, 60_000, 120_000));
+
+            assertNull(column(conn, id, "dead_at", OffsetDateTime.class));
+            assertEquals(MAX_ATTEMPTS - 1, failures(conn, id));
+            assertTrue(waitMs(conn, id) > 115_000, "still waits, at the cap of 120 s");
         }
     }
 
@@ -172,7 +195,7 @@ class OutboxRepositoryTest {
             outbox.claim(conn, 10, token, LEASE_MS);
 
             assertFalse(outbox.recordFailure(
-                    conn, id, token, Integer.MAX_VALUE, 1_000, 300_000));
+                    conn, id, token, true, Integer.MAX_VALUE, 1_000, 300_000));
 
             long waitMs = waitMs(conn, id);
             assertTrue(waitMs > 295_000 && waitMs <= 300_000, "wait capped at 300 s, got " + waitMs);
@@ -194,6 +217,19 @@ class OutboxRepositoryTest {
             assertNotNull(publishedAt(conn, id));
             assertNull(column(conn, id, "dead_at", OffsetDateTime.class));
         }
+    }
+
+    private void setFailures(Connection conn, long id, int failures) throws Exception {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE outbox SET failures = ? WHERE id = ?")) {
+            ps.setInt(1, failures);
+            ps.setLong(2, id);
+            ps.executeUpdate();
+        }
+    }
+
+    private int failures(Connection conn, long id) throws Exception {
+        return (Integer) column(conn, id, "failures", Integer.class);
     }
 
     private void setAttempts(Connection conn, long id, int attempts) throws Exception {

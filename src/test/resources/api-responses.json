@@ -1,0 +1,1342 @@
+{
+  "recordedFrom": "v1.0.0",
+  "responses": [
+    {
+      "case": "health",
+      "request": "GET /health",
+      "status": 200,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "status": "UP",
+        "db": "UP",
+        "redis": "UP"
+      }
+    },
+    {
+      "case": "create wallet",
+      "request": "POST /wallets",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "id": "<id:alice>",
+        "ownerName": "alice",
+        "balance": 0,
+        "heldAmount": 0,
+        "available": 0
+      }
+    },
+    {
+      "case": "create wallet, non-ASCII name",
+      "request": "POST /wallets",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "id": "<id:bob>",
+        "ownerName": "Bảo Đặng",
+        "balance": 0,
+        "heldAmount": 0,
+        "available": 0
+      }
+    },
+    {
+      "case": "get empty wallet",
+      "request": "GET /wallets/<id:alice>",
+      "status": 200,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "id": "<id:alice>",
+        "ownerName": "alice",
+        "balance": 0,
+        "heldAmount": 0,
+        "available": 0
+      }
+    },
+    {
+      "case": "deposit",
+      "request": "POST /deposits",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": "false",
+      "body": {
+        "entry": {
+          "seq": "<seq:1>",
+          "entryType": "DEPOSIT",
+          "amount": 10000,
+          "createdAtMs": "<time ms>",
+          "entryHash": "<hash:1>",
+          "creditWalletId": "<id:alice>",
+          "creditWalletSeq": 1,
+          "creditPrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "idempotencyKey": "deposit-1"
+        },
+        "balanceAfter": 10000
+      }
+    },
+    {
+      "case": "deposit, same key again",
+      "request": "POST /deposits",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": "true",
+      "body": {
+        "entry": {
+          "seq": "<seq:1>",
+          "entryType": "DEPOSIT",
+          "amount": 10000,
+          "createdAtMs": "<time ms>",
+          "entryHash": "<hash:1>",
+          "creditWalletId": "<id:alice>",
+          "creditWalletSeq": 1,
+          "creditPrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "idempotencyKey": "deposit-1"
+        },
+        "balanceAfter": 10000
+      }
+    },
+    {
+      "case": "deposit, same key, fields reordered",
+      "request": "POST /deposits",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": "true",
+      "body": {
+        "entry": {
+          "seq": "<seq:1>",
+          "entryType": "DEPOSIT",
+          "amount": 10000,
+          "createdAtMs": "<time ms>",
+          "entryHash": "<hash:1>",
+          "creditWalletId": "<id:alice>",
+          "creditWalletSeq": 1,
+          "creditPrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "idempotencyKey": "deposit-1"
+        },
+        "balanceAfter": 10000
+      }
+    },
+    {
+      "case": "deposit above 32 bits",
+      "request": "POST /deposits",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": "false",
+      "body": {
+        "entry": {
+          "seq": "<seq:2>",
+          "entryType": "DEPOSIT",
+          "amount": 5000000000,
+          "createdAtMs": "<time ms>",
+          "entryHash": "<hash:2>",
+          "creditWalletId": "<id:bob>",
+          "creditWalletSeq": 1,
+          "creditPrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "idempotencyKey": "deposit-2"
+        },
+        "balanceAfter": 5000000000
+      }
+    },
+    {
+      "case": "deposit with an extra field",
+      "request": "POST /deposits",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": "false",
+      "body": {
+        "entry": {
+          "seq": "<seq:3>",
+          "entryType": "DEPOSIT",
+          "amount": 1,
+          "createdAtMs": "<time ms>",
+          "entryHash": "<hash:3>",
+          "creditWalletId": "<id:alice>",
+          "creditWalletSeq": 2,
+          "creditPrevHash": "<hash:1>",
+          "idempotencyKey": "deposit-3"
+        },
+        "balanceAfter": 10001
+      }
+    },
+    {
+      "case": "withdraw",
+      "request": "POST /withdrawals",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": "false",
+      "body": {
+        "entry": {
+          "seq": "<seq:4>",
+          "entryType": "WITHDRAWAL",
+          "amount": 1000,
+          "createdAtMs": "<time ms>",
+          "entryHash": "<hash:4>",
+          "debitWalletId": "<id:alice>",
+          "debitWalletSeq": 3,
+          "debitPrevHash": "<hash:3>",
+          "idempotencyKey": "withdraw-1"
+        },
+        "balanceAfter": 9001
+      }
+    },
+    {
+      "case": "withdraw, same key again",
+      "request": "POST /withdrawals",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": "true",
+      "body": {
+        "entry": {
+          "seq": "<seq:4>",
+          "entryType": "WITHDRAWAL",
+          "amount": 1000,
+          "createdAtMs": "<time ms>",
+          "entryHash": "<hash:4>",
+          "debitWalletId": "<id:alice>",
+          "debitWalletSeq": 3,
+          "debitPrevHash": "<hash:3>",
+          "idempotencyKey": "withdraw-1"
+        },
+        "balanceAfter": 9001
+      }
+    },
+    {
+      "case": "transfer",
+      "request": "POST /transfers",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": "false",
+      "body": {
+        "entry": {
+          "seq": "<seq:5>",
+          "entryType": "TRANSFER",
+          "amount": 2500,
+          "createdAtMs": "<time ms>",
+          "entryHash": "<hash:5>",
+          "debitWalletId": "<id:alice>",
+          "debitWalletSeq": 4,
+          "debitPrevHash": "<hash:4>",
+          "creditWalletId": "<id:bob>",
+          "creditWalletSeq": 2,
+          "creditPrevHash": "<hash:2>",
+          "idempotencyKey": "transfer-1"
+        }
+      }
+    },
+    {
+      "case": "transfer, same key again",
+      "request": "POST /transfers",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": "true",
+      "body": {
+        "entry": {
+          "seq": "<seq:5>",
+          "entryType": "TRANSFER",
+          "amount": 2500,
+          "createdAtMs": "<time ms>",
+          "entryHash": "<hash:5>",
+          "debitWalletId": "<id:alice>",
+          "debitWalletSeq": 4,
+          "debitPrevHash": "<hash:4>",
+          "creditWalletId": "<id:bob>",
+          "creditWalletSeq": 2,
+          "creditPrevHash": "<hash:2>",
+          "idempotencyKey": "transfer-1"
+        }
+      }
+    },
+    {
+      "case": "hold",
+      "request": "POST /holds",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": "false",
+      "body": {
+        "hold": {
+          "id": "<id:hold-1>",
+          "walletId": "<id:alice>",
+          "amount": 3000,
+          "status": "ACTIVE",
+          "expiresAt": "<time>Z"
+        }
+      }
+    },
+    {
+      "case": "hold, same key again",
+      "request": "POST /holds",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": "true",
+      "body": {
+        "hold": {
+          "id": "<id:hold-1>",
+          "walletId": "<id:alice>",
+          "amount": 3000,
+          "status": "ACTIVE",
+          "expiresAt": "<time>Z"
+        }
+      }
+    },
+    {
+      "case": "get wallet with held money",
+      "request": "GET /wallets/<id:alice>",
+      "status": 200,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "id": "<id:alice>",
+        "ownerName": "alice",
+        "balance": 6501,
+        "heldAmount": 3000,
+        "available": 3501
+      }
+    },
+    {
+      "case": "commit hold to its own wallet",
+      "request": "POST /holds/<id:hold-1>/commit",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "destinationWalletId must differ from the hold's wallet"
+        }
+      }
+    },
+    {
+      "case": "commit hold",
+      "request": "POST /holds/<id:hold-1>/commit",
+      "status": 200,
+      "contentType": "application/json",
+      "replay": "false",
+      "body": {
+        "entry": {
+          "seq": "<seq:6>",
+          "entryType": "HOLD_COMMIT",
+          "amount": 3000,
+          "createdAtMs": "<time ms>",
+          "entryHash": "<hash:6>",
+          "debitWalletId": "<id:alice>",
+          "debitWalletSeq": 5,
+          "debitPrevHash": "<hash:5>",
+          "creditWalletId": "<id:bob>",
+          "creditWalletSeq": 3,
+          "creditPrevHash": "<hash:5>",
+          "holdId": "<id:hold-1>",
+          "idempotencyKey": "commit-1"
+        },
+        "holdId": "<id:hold-1>"
+      }
+    },
+    {
+      "case": "commit hold, same key again",
+      "request": "POST /holds/<id:hold-1>/commit",
+      "status": 200,
+      "contentType": "application/json",
+      "replay": "true",
+      "body": {
+        "entry": {
+          "seq": "<seq:6>",
+          "entryType": "HOLD_COMMIT",
+          "amount": 3000,
+          "createdAtMs": "<time ms>",
+          "entryHash": "<hash:6>",
+          "debitWalletId": "<id:alice>",
+          "debitWalletSeq": 5,
+          "debitPrevHash": "<hash:5>",
+          "creditWalletId": "<id:bob>",
+          "creditWalletSeq": 3,
+          "creditPrevHash": "<hash:5>",
+          "holdId": "<id:hold-1>",
+          "idempotencyKey": "commit-1"
+        },
+        "holdId": "<id:hold-1>"
+      }
+    },
+    {
+      "case": "commit a committed hold",
+      "request": "POST /holds/<id:hold-1>/commit",
+      "status": 409,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "HOLD_NOT_ACTIVE",
+          "message": "hold is not active (already settled, expired, or unknown): <id:hold-1>"
+        }
+      }
+    },
+    {
+      "case": "second hold",
+      "request": "POST /holds",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": "false",
+      "body": {
+        "hold": {
+          "id": "<id:hold-2>",
+          "walletId": "<id:alice>",
+          "amount": 500,
+          "status": "ACTIVE",
+          "expiresAt": "<time>Z"
+        }
+      }
+    },
+    {
+      "case": "roll back hold",
+      "request": "POST /holds/<id:hold-2>/rollback",
+      "status": 200,
+      "contentType": "application/json",
+      "replay": "false",
+      "body": {
+        "holdId": "<id:hold-2>",
+        "status": "ROLLED_BACK"
+      }
+    },
+    {
+      "case": "roll back hold, same key again",
+      "request": "POST /holds/<id:hold-2>/rollback",
+      "status": 200,
+      "contentType": "application/json",
+      "replay": "true",
+      "body": {
+        "holdId": "<id:hold-2>",
+        "status": "ROLLED_BACK"
+      }
+    },
+    {
+      "case": "roll back a rolled back hold",
+      "request": "POST /holds/<id:hold-2>/rollback",
+      "status": 409,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "HOLD_NOT_ACTIVE",
+          "message": "hold is not active (already settled, expired, or unknown): <id:hold-2>"
+        }
+      }
+    },
+    {
+      "case": "list entries",
+      "request": "GET /ledger/entries",
+      "status": 200,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "entries": [
+          {
+            "seq": "<seq:6>",
+            "entryType": "HOLD_COMMIT",
+            "amount": 3000,
+            "createdAtMs": "<time ms>",
+            "entryHash": "<hash:6>",
+            "debitWalletId": "<id:alice>",
+            "debitWalletSeq": 5,
+            "debitPrevHash": "<hash:5>",
+            "creditWalletId": "<id:bob>",
+            "creditWalletSeq": 3,
+            "creditPrevHash": "<hash:5>",
+            "holdId": "<id:hold-1>",
+            "idempotencyKey": "commit-1"
+          },
+          {
+            "seq": "<seq:5>",
+            "entryType": "TRANSFER",
+            "amount": 2500,
+            "createdAtMs": "<time ms>",
+            "entryHash": "<hash:5>",
+            "debitWalletId": "<id:alice>",
+            "debitWalletSeq": 4,
+            "debitPrevHash": "<hash:4>",
+            "creditWalletId": "<id:bob>",
+            "creditWalletSeq": 2,
+            "creditPrevHash": "<hash:2>",
+            "idempotencyKey": "transfer-1"
+          },
+          {
+            "seq": "<seq:4>",
+            "entryType": "WITHDRAWAL",
+            "amount": 1000,
+            "createdAtMs": "<time ms>",
+            "entryHash": "<hash:4>",
+            "debitWalletId": "<id:alice>",
+            "debitWalletSeq": 3,
+            "debitPrevHash": "<hash:3>",
+            "idempotencyKey": "withdraw-1"
+          },
+          {
+            "seq": "<seq:3>",
+            "entryType": "DEPOSIT",
+            "amount": 1,
+            "createdAtMs": "<time ms>",
+            "entryHash": "<hash:3>",
+            "creditWalletId": "<id:alice>",
+            "creditWalletSeq": 2,
+            "creditPrevHash": "<hash:1>",
+            "idempotencyKey": "deposit-3"
+          },
+          {
+            "seq": "<seq:2>",
+            "entryType": "DEPOSIT",
+            "amount": 5000000000,
+            "createdAtMs": "<time ms>",
+            "entryHash": "<hash:2>",
+            "creditWalletId": "<id:bob>",
+            "creditWalletSeq": 1,
+            "creditPrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "idempotencyKey": "deposit-2"
+          },
+          {
+            "seq": "<seq:1>",
+            "entryType": "DEPOSIT",
+            "amount": 10000,
+            "createdAtMs": "<time ms>",
+            "entryHash": "<hash:1>",
+            "creditWalletId": "<id:alice>",
+            "creditWalletSeq": 1,
+            "creditPrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "idempotencyKey": "deposit-1"
+          }
+        ]
+      }
+    },
+    {
+      "case": "list entries of a wallet",
+      "request": "GET /ledger/entries?walletId=<id:alice>&limit=2",
+      "status": 200,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "entries": [
+          {
+            "seq": "<seq:6>",
+            "entryType": "HOLD_COMMIT",
+            "amount": 3000,
+            "createdAtMs": "<time ms>",
+            "entryHash": "<hash:6>",
+            "debitWalletId": "<id:alice>",
+            "debitWalletSeq": 5,
+            "debitPrevHash": "<hash:5>",
+            "creditWalletId": "<id:bob>",
+            "creditWalletSeq": 3,
+            "creditPrevHash": "<hash:5>",
+            "holdId": "<id:hold-1>",
+            "idempotencyKey": "commit-1"
+          },
+          {
+            "seq": "<seq:5>",
+            "entryType": "TRANSFER",
+            "amount": 2500,
+            "createdAtMs": "<time ms>",
+            "entryHash": "<hash:5>",
+            "debitWalletId": "<id:alice>",
+            "debitWalletSeq": 4,
+            "debitPrevHash": "<hash:4>",
+            "creditWalletId": "<id:bob>",
+            "creditWalletSeq": 2,
+            "creditPrevHash": "<hash:2>",
+            "idempotencyKey": "transfer-1"
+          }
+        ]
+      }
+    },
+    {
+      "case": "list entries of an unknown wallet",
+      "request": "GET /ledger/entries?walletId=<id:unknown>",
+      "status": 200,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "entries": []
+      }
+    },
+    {
+      "case": "verify a valid chain",
+      "request": "GET /ledger/verify",
+      "status": 200,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "valid": true,
+        "checkedCount": 6,
+        "walletsChecked": 2
+      }
+    },
+    {
+      "case": "wallet, malformed JSON",
+      "request": "POST /wallets",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "request body must be valid JSON"
+        }
+      }
+    },
+    {
+      "case": "wallet, no body",
+      "request": "POST /wallets",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "request body is required"
+        }
+      }
+    },
+    {
+      "case": "wallet, body is an array",
+      "request": "POST /wallets",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "request body must be valid JSON"
+        }
+      }
+    },
+    {
+      "case": "wallet, body is a string",
+      "request": "POST /wallets",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "request body must be valid JSON"
+        }
+      }
+    },
+    {
+      "case": "wallet, no owner name",
+      "request": "POST /wallets",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "ownerName is required"
+        }
+      }
+    },
+    {
+      "case": "wallet, blank owner name",
+      "request": "POST /wallets",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "ownerName is required"
+        }
+      }
+    },
+    {
+      "case": "wallet, owner name is a number",
+      "request": "POST /wallets",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "id": "<id:1>",
+        "ownerName": "42",
+        "balance": 0,
+        "heldAmount": 0,
+        "available": 0
+      }
+    },
+    {
+      "case": "wallet, no Content-Type",
+      "request": "POST /wallets",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "id": "<id:2>",
+        "ownerName": "carol",
+        "balance": 0,
+        "heldAmount": 0,
+        "available": 0
+      }
+    },
+    {
+      "case": "wallet, Content-Type is text",
+      "request": "POST /wallets",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "id": "<id:3>",
+        "ownerName": "dave",
+        "balance": 0,
+        "heldAmount": 0,
+        "available": 0
+      }
+    },
+    {
+      "case": "deposit, malformed JSON",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "request body must be valid JSON"
+        }
+      }
+    },
+    {
+      "case": "deposit, no body",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "request body is required"
+        }
+      }
+    },
+    {
+      "case": "deposit, no Idempotency-Key",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Idempotency-Key header is required on money operations"
+        }
+      }
+    },
+    {
+      "case": "deposit, blank Idempotency-Key",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Idempotency-Key header is required on money operations"
+        }
+      }
+    },
+    {
+      "case": "deposit, key used with other data",
+      "request": "POST /deposits",
+      "status": 422,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "IDEMPOTENCY_KEY_REUSE",
+          "message": "Idempotency-Key was already used with a different request payload"
+        }
+      }
+    },
+    {
+      "case": "roll back, no Idempotency-Key",
+      "request": "POST /holds/<id:unknown>/rollback",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Idempotency-Key header is required on money operations"
+        }
+      }
+    },
+    {
+      "case": "deposit, no wallet id",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "walletId is required"
+        }
+      }
+    },
+    {
+      "case": "deposit, wallet id is not a UUID",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "walletId must be a UUID"
+        }
+      }
+    },
+    {
+      "case": "deposit, wallet id is a number",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "walletId must be a UUID"
+        }
+      }
+    },
+    {
+      "case": "deposit, no amount",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "amount is required"
+        }
+      }
+    },
+    {
+      "case": "deposit, amount 0",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "amount must be positive"
+        }
+      }
+    },
+    {
+      "case": "deposit, amount -5",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "amount must be positive"
+        }
+      }
+    },
+    {
+      "case": "deposit, amount 10.5",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "amount must be an integer number of minor units (no decimals)"
+        }
+      }
+    },
+    {
+      "case": "deposit, amount 10.0",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "amount must be an integer number of minor units (no decimals)"
+        }
+      }
+    },
+    {
+      "case": "deposit, amount 1e3",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "amount must be an integer number of minor units (no decimals)"
+        }
+      }
+    },
+    {
+      "case": "deposit, amount \"100\"",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "amount must be an integer number of minor units (no decimals)"
+        }
+      }
+    },
+    {
+      "case": "deposit, amount true",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "amount must be an integer number of minor units (no decimals)"
+        }
+      }
+    },
+    {
+      "case": "deposit, amount null",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "amount is required"
+        }
+      }
+    },
+    {
+      "case": "deposit, amount 99999999999999999999",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "amount must be an integer number of minor units (no decimals)"
+        }
+      }
+    },
+    {
+      "case": "hold, ttl 0",
+      "request": "POST /holds",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "ttlSeconds must be between 1 and 86400"
+        }
+      }
+    },
+    {
+      "case": "hold, ttl 86401",
+      "request": "POST /holds",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "ttlSeconds must be between 1 and 86400"
+        }
+      }
+    },
+    {
+      "case": "hold, ttl 1.5",
+      "request": "POST /holds",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "ttlSeconds must be an integer between 1 and 86400"
+        }
+      }
+    },
+    {
+      "case": "hold, ttl \"60\"",
+      "request": "POST /holds",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "ttlSeconds must be an integer between 1 and 86400"
+        }
+      }
+    },
+    {
+      "case": "hold, ttl 5000000000",
+      "request": "POST /holds",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "ttlSeconds must be an integer between 1 and 86400"
+        }
+      }
+    },
+    {
+      "case": "hold, no ttl",
+      "request": "POST /holds",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "ttlSeconds is required"
+        }
+      }
+    },
+    {
+      "case": "commit, hold id is not a UUID",
+      "request": "POST /holds/abc/commit",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "hold id must be a UUID"
+        }
+      }
+    },
+    {
+      "case": "commit, no destination",
+      "request": "POST /holds/<id:unknown>/commit",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "destinationWalletId is required"
+        }
+      }
+    },
+    {
+      "case": "transfer, no destination",
+      "request": "POST /transfers",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "toWalletId is required"
+        }
+      }
+    },
+    {
+      "case": "withdraw too much",
+      "request": "POST /withdrawals",
+      "status": 422,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "INSUFFICIENT_FUNDS",
+          "message": "insufficient funds: available 3501, requested 1000000"
+        }
+      }
+    },
+    {
+      "case": "transfer too much",
+      "request": "POST /transfers",
+      "status": 422,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "INSUFFICIENT_FUNDS",
+          "message": "insufficient funds: available 3501, requested 1000000"
+        }
+      }
+    },
+    {
+      "case": "hold too much",
+      "request": "POST /holds",
+      "status": 422,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "INSUFFICIENT_FUNDS",
+          "message": "insufficient funds: available 3501, requested 1000000"
+        }
+      }
+    },
+    {
+      "case": "deposit past the maximum balance",
+      "request": "POST /deposits",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "amount overflows balance capacity"
+        }
+      }
+    },
+    {
+      "case": "transfer to the same wallet",
+      "request": "POST /transfers",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "cannot transfer to the same wallet"
+        }
+      }
+    },
+    {
+      "case": "transfer to an unknown wallet",
+      "request": "POST /transfers",
+      "status": 404,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "WALLET_NOT_FOUND",
+          "message": "wallet not found: <id:unknown>"
+        }
+      }
+    },
+    {
+      "case": "deposit to an unknown wallet",
+      "request": "POST /deposits",
+      "status": 404,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "WALLET_NOT_FOUND",
+          "message": "wallet not found: <id:unknown>"
+        }
+      }
+    },
+    {
+      "case": "commit an unknown hold",
+      "request": "POST /holds/<id:unknown>/commit",
+      "status": 409,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "HOLD_NOT_ACTIVE",
+          "message": "hold is not active (already settled, expired, or unknown): <id:unknown>"
+        }
+      }
+    },
+    {
+      "case": "roll back an unknown hold",
+      "request": "POST /holds/<id:unknown>/rollback",
+      "status": 409,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "HOLD_NOT_ACTIVE",
+          "message": "hold is not active (already settled, expired, or unknown): <id:unknown>"
+        }
+      }
+    },
+    {
+      "case": "wallet after refused operations",
+      "request": "GET /wallets/<id:alice>",
+      "status": 200,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "id": "<id:alice>",
+        "ownerName": "alice",
+        "balance": 3501,
+        "heldAmount": 0,
+        "available": 3501
+      }
+    },
+    {
+      "case": "get an unknown wallet",
+      "request": "GET /wallets/<id:unknown>",
+      "status": 404,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "WALLET_NOT_FOUND",
+          "message": "wallet not found: <id:unknown>"
+        }
+      }
+    },
+    {
+      "case": "get a wallet, id is not a UUID",
+      "request": "GET /wallets/abc",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "id must be a UUID"
+        }
+      }
+    },
+    {
+      "case": "list entries, limit 0",
+      "request": "GET /ledger/entries?limit=0",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "limit must be between 1 and 500"
+        }
+      }
+    },
+    {
+      "case": "list entries, limit 501",
+      "request": "GET /ledger/entries?limit=501",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "limit must be between 1 and 500"
+        }
+      }
+    },
+    {
+      "case": "list entries, limit is not a number",
+      "request": "GET /ledger/entries?limit=abc",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "limit must be an integer"
+        }
+      }
+    },
+    {
+      "case": "list entries, wallet id is not a UUID",
+      "request": "GET /ledger/entries?walletId=abc",
+      "status": 400,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "walletId must be a UUID"
+        }
+      }
+    },
+    {
+      "case": "unknown path",
+      "request": "GET /nothing-here",
+      "status": 404,
+      "contentType": "text/html; charset=utf-8",
+      "replay": null,
+      "body": "<html><body><h1>Resource not found</h1></body></html>"
+    },
+    {
+      "case": "wrong method",
+      "request": "GET /deposits",
+      "status": 405,
+      "contentType": null,
+      "replay": null,
+      "body": ""
+    },
+    {
+      "case": "trailing slash",
+      "request": "GET /ledger/verify/",
+      "status": 200,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "valid": true,
+        "checkedCount": 6,
+        "walletsChecked": 5
+      }
+    },
+    {
+      "case": "wallet to tamper with",
+      "request": "POST /wallets",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "id": "<id:erin>",
+        "ownerName": "erin",
+        "balance": 0,
+        "heldAmount": 0,
+        "available": 0
+      }
+    },
+    {
+      "case": "deposit to tamper with",
+      "request": "POST /deposits",
+      "status": 201,
+      "contentType": "application/json",
+      "replay": "false",
+      "body": {
+        "entry": {
+          "seq": "<seq:7>",
+          "entryType": "DEPOSIT",
+          "amount": 700,
+          "createdAtMs": "<time ms>",
+          "entryHash": "<hash:7>",
+          "creditWalletId": "<id:erin>",
+          "creditWalletSeq": 1,
+          "creditPrevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "idempotencyKey": "tamper-1"
+        },
+        "balanceAfter": 700
+      }
+    },
+    {
+      "case": "verify a broken chain",
+      "request": "GET /ledger/verify",
+      "status": 200,
+      "contentType": "application/json",
+      "replay": null,
+      "body": {
+        "valid": false,
+        "checkedCount": 0,
+        "walletsChecked": 1,
+        "firstBrokenSeq": "<seq:7>",
+        "walletId": "<id:erin>",
+        "reason": "entry hash mismatch: stored content was altered"
+      }
+    }
+  ]
+}

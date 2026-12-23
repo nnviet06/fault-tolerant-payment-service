@@ -157,6 +157,7 @@
             <configuration>
               <includes>
                 <include>**/*TortureIT.java</include>
+                <include>**/ApiResponseIT.java</include>
               </includes>
               <systemPropertyVariables>
                 <torture.jar>${project.build.directory}/${project.build.finalName}.jar</torture.jar>
@@ -164,6 +165,7 @@
                 <torture.logs>${project.build.directory}/torture-logs</torture.logs>
                 <torture.sink>${project.build.directory}/torture-sink</torture.sink>
                 <torture.compose>${project.basedir}/docker-compose.yml</torture.compose>
+                <api.responses.actual>${project.build.directory}/api-responses-actual.json</api.responses.actual>
               </systemPropertyVariables>
             </configuration>
             <executions>

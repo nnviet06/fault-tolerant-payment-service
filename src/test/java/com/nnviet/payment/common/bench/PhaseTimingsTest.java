@@ -86,7 +86,7 @@ class PhaseTimingsTest {
         t.mark(Mark.ROW_START);
         t.mark(Mark.ROW_END);
         t.clear();
-        // next transaction on the same thread (e.g. relay) commits without row marks
+        // next transaction on the same thread (e.g. a deposit) commits without row marks
         t.begin(t.now());
         t.mark(Mark.CONN_START);
         t.mark(Mark.CONN_END);

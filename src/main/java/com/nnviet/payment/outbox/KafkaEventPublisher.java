@@ -1,6 +1,5 @@
 package com.nnviet.payment.outbox;
 
-import io.smallrye.mutiny.Uni;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -8,11 +7,11 @@ import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.errors.SerializationException;
 
 import java.time.Duration;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 
 /**
  * Sends each event to one Kafka topic, keyed by eventId, so no ordering is promised.
- * A publish completes once the broker acks. Errors caused by the event itself become
+ * A publish returns once the broker acks. Errors caused by the event itself become
  * PermanentPublishException; every other Kafka error is passed on as is, to be retried.
  */
 public class KafkaEventPublisher implements EventPublisher, AutoCloseable {
@@ -32,33 +31,23 @@ public class KafkaEventPublisher implements EventPublisher, AutoCloseable {
                 new KafkaProducer<>(settings.producerConfig()), settings.topic());
     }
 
+    /** Blocks until the ack or Kafka's own time limits, checked at boot to end before the relay's. */
     @Override
-    public Uni<Void> publish(OutboxEvent event) {
-        // lazy: send() can block up to max.block.ms, so it runs on the subscriber's thread
-        return Uni.createFrom().completionStage(() -> send(event));
-    }
-
-    private CompletableFuture<Void> send(OutboxEvent event) {
-        CompletableFuture<Void> acked = new CompletableFuture<>();
+    public void publish(OutboxEvent event) throws Exception {
         ProducerRecord<String, String> record = new ProducerRecord<>(
                 topic, event.eventId().toString(), event.toJson().encode());
         try {
-            // runs on the producer's I/O thread: complete the future, nothing else
-            producer.send(record, (metadata, error) -> {
-                if (error == null) {
-                    acked.complete(null);
-                } else {
-                    acked.completeExceptionally(classify(error));
-                }
-            });
+            producer.send(record).get();
+        } catch (ExecutionException e) {
+            // Kafka's error is the cause; classify looks only at the exception it is given
+            throw classify(e.getCause() instanceof Exception cause ? cause : e);
         } catch (RuntimeException e) {
-            acked.completeExceptionally(classify(e));
+            throw classify(e);
         }
-        return acked;
     }
 
     // short on purpose: a wrong "permanent" sets a healthy event aside, a missed one only retries
-    private static Throwable classify(Throwable error) {
+    private static Exception classify(Exception error) {
         if (error instanceof RecordTooLargeException || error instanceof SerializationException) {
             return new PermanentPublishException("kafka rejected the event", error);
         }

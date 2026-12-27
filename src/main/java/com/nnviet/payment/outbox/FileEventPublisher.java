@@ -1,7 +1,5 @@
 package com.nnviet.payment.outbox;
 
-import io.smallrye.mutiny.Uni;
-
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -28,19 +26,8 @@ public class FileEventPublisher implements EventPublisher {
     }
 
     @Override
-    public Uni<Void> publish(OutboxEvent event) {
-        return Uni.createFrom().item(() -> {
-            synchronized (this) {
-                try {
-                    Files.writeString(path, event.toJson().encode() + "\n",
-                            StandardCharsets.UTF_8,
-                            StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-                } catch (IOException e) {
-                    // surfaces to the relay, which rolls back and retries the batch
-                    throw new UncheckedIOException("event sink write failed", e);
-                }
-            }
-            return (Void) null;
-        });
+    public synchronized void publish(OutboxEvent event) throws IOException {
+        Files.writeString(path, event.toJson().encode() + "\n", StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE, StandardOpenOption.APPEND);
     }
 }

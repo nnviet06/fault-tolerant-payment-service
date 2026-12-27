@@ -76,7 +76,7 @@ public class MainVerticle extends AbstractVerticle {
     }
 
     private Uni<Void> startService(AppConfig config, HikariDataSource ds) {
-        // one worker per connection, so a db task never waits for a connection
+        // one worker per connection; the relay thread also borrows one, for short statements
         WorkerExecutor dbWorkers =
                 vertx.createSharedWorkerExecutor("db-worker", config.dbPoolSize());
         Tx tx = new Tx(ds, dbWorkers);

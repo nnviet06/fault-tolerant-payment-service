@@ -11,7 +11,7 @@ import java.sql.SQLException;
 import java.util.concurrent.Callable;
 
 /**
- * The transaction boundary: one workflow = one connection = one transaction, run on the worker pool.
+ * The transaction boundary: one workflow = one connection = one transaction.
  * Every task gets the same connection, so balance, ledger, outbox and idempotency commit together.
  */
 public class Tx {
@@ -39,7 +39,7 @@ public class Tx {
         }, false);
     }
 
-    /** Same, but blocking: for callers already on a worker thread (hold sweeper) and tests. */
+    /** Same, but blocking: for callers on a thread that may block (hold sweeper, outbox relay). */
     public <T> T runBlocking(TxBlock<T> block) throws Exception {
         PhaseTimings timings = PhaseTimings.global(); // no-op unless BENCH_TIMING=true
         try {

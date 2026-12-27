@@ -6,6 +6,7 @@ import io.vertx.mutiny.ext.web.Router;
 import io.vertx.mutiny.ext.web.RoutingContext;
 
 import java.util.UUID;
+import java.util.concurrent.Executor;
 
 /**
  * Wallet HTTP routes. Creating a wallet needs no Idempotency-Key: no money moves,
@@ -19,21 +20,19 @@ public class WalletHandler {
         this.service = service;
     }
 
-    public void register(Router router) {
-        router.post("/wallets").handler(this::create);
-        router.get("/wallets/:id").handler(this::get);
+    public void register(Router router, Executor requestThreads) {
+        router.post("/wallets").handler(Web.blocking(requestThreads, this::create));
+        router.get("/wallets/:id").handler(Web.blocking(requestThreads, this::get));
     }
 
-    private void create(RoutingContext ctx) {
+    private void create(RoutingContext ctx) throws Exception {
         JsonObject body = Web.requireJsonBody(ctx);
         String ownerName = body.getString("ownerName");
-        service.create(ownerName)
-                .subscribe().with(w -> Web.respondJson(ctx, 201, w.toJson()), ctx::fail);
+        Web.respondJson(ctx, 201, service.create(ownerName).toJson());
     }
 
-    private void get(RoutingContext ctx) {
+    private void get(RoutingContext ctx) throws Exception {
         UUID id = Web.requireUuid(ctx.pathParam("id"), "id");
-        service.get(id)
-                .subscribe().with(w -> Web.respondJson(ctx, 200, w.toJson()), ctx::fail);
+        Web.respondJson(ctx, 200, service.get(id).toJson());
     }
 }

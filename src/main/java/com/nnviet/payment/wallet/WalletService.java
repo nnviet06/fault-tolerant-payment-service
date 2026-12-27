@@ -4,7 +4,6 @@ import com.nnviet.payment.common.db.Tx;
 import com.nnviet.payment.common.errors.ValidationException;
 import com.nnviet.payment.common.errors.WalletNotFoundException;
 import com.nnviet.payment.common.id.Ids;
-import io.smallrye.mutiny.Uni;
 
 import java.util.UUID;
 
@@ -21,7 +20,7 @@ public class WalletService {
         this.repository = repository;
     }
 
-    public Uni<Wallet> create(String ownerName) {
+    public Wallet create(String ownerName) throws Exception {
         if (ownerName == null || ownerName.isBlank()) {
             throw new ValidationException("ownerName is required");
         }
@@ -32,7 +31,7 @@ public class WalletService {
         });
     }
 
-    public Uni<Wallet> get(UUID id) {
+    public Wallet get(UUID id) throws Exception {
         return tx.inTx(conn ->
                 repository.findById(conn, id).orElseThrow(() -> new WalletNotFoundException(id)));
     }

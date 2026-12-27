@@ -1,5 +1,7 @@
 package com.nnviet.payment.config;
 
+import java.util.Map;
+
 /**
  * Settings read from env vars. Defaults match docker-compose.yml, so the app runs with no setup.
  */
@@ -14,6 +16,8 @@ public record AppConfig(
         int redisPort,
         int idemCacheTtlSeconds,
         int httpPort,
+        int requestThreads,
+        long shutdownTimeoutMs,
         long relayIntervalMs,
         int relayBatchSize,
         long relayPublishTimeoutMs,
@@ -34,36 +38,44 @@ public record AppConfig(
         long kafkaDeliveryTimeoutMs) {
 
     public static AppConfig fromEnv() {
+        return from(System.getenv());
+    }
+
+    public static AppConfig from(Map<String, String> vars) {
         return new AppConfig(
-                env("DB_HOST", "localhost"),
-                envInt("DB_PORT", 5432),
-                env("DB_NAME", "userdb"),
-                env("DB_USER", "user123"),
-                env("DB_PASSWORD", "user123"),
-                envInt("DB_POOL_SIZE", 16),
-                env("REDIS_HOST", "localhost"),
-                envInt("REDIS_PORT", 6379),
-                envInt("IDEM_CACHE_TTL_SECONDS", 86_400),
-                envInt("HTTP_PORT", 8080),
-                envInt("RELAY_INTERVAL_MS", 250),
-                envInt("RELAY_BATCH_SIZE", 50),
-                envInt("RELAY_PUBLISH_TIMEOUT_MS", 5_000),
-                envInt("RELAY_LEASE_MS", 30_000),
-                envInt("RELAY_PUBLISH_THREADS", 4),
-                envInt("RELAY_MAX_ATTEMPTS", 20),
-                envInt("RELAY_RETRY_BASE_MS", 1_000),
-                envInt("RELAY_RETRY_MAX_MS", 300_000),
-                envInt("SWEEP_INTERVAL_MS", 1_000),
-                envInt("SWEEP_BATCH_SIZE", 100),
-                env("PUBLISHER", "log"),
-                env("EVENT_SINK_PATH", "target/events.jsonl"),
-                env("PUBLISHER_FAULT", ""),
-                env("KAFKA_BOOTSTRAP", "localhost:9092"),
-                env("KAFKA_TOPIC", "payment-events"),
+                env(vars, "DB_HOST", "localhost"),
+                envInt(vars, "DB_PORT", 5432),
+                env(vars, "DB_NAME", "userdb"),
+                env(vars, "DB_USER", "user123"),
+                env(vars, "DB_PASSWORD", "user123"),
+                envInt(vars, "DB_POOL_SIZE", 16),
+                env(vars, "REDIS_HOST", "localhost"),
+                envInt(vars, "REDIS_PORT", 6379),
+                envInt(vars, "IDEM_CACHE_TTL_SECONDS", 86_400),
+                envInt(vars, "HTTP_PORT", 8080),
+                // above DB_POOL_SIZE: a thread waiting for Redis holds no connection
+                envInt(vars, "REQUEST_THREADS", 32),
+                // plus closing time, under the 10 s docker stop allows before it kills
+                envInt(vars, "SHUTDOWN_TIMEOUT_MS", 5_000),
+                envInt(vars, "RELAY_INTERVAL_MS", 250),
+                envInt(vars, "RELAY_BATCH_SIZE", 50),
+                envInt(vars, "RELAY_PUBLISH_TIMEOUT_MS", 5_000),
+                envInt(vars, "RELAY_LEASE_MS", 30_000),
+                envInt(vars, "RELAY_PUBLISH_THREADS", 4),
+                envInt(vars, "RELAY_MAX_ATTEMPTS", 20),
+                envInt(vars, "RELAY_RETRY_BASE_MS", 1_000),
+                envInt(vars, "RELAY_RETRY_MAX_MS", 300_000),
+                envInt(vars, "SWEEP_INTERVAL_MS", 1_000),
+                envInt(vars, "SWEEP_BATCH_SIZE", 100),
+                env(vars, "PUBLISHER", "log"),
+                env(vars, "EVENT_SINK_PATH", "target/events.jsonl"),
+                env(vars, "PUBLISHER_FAULT", ""),
+                env(vars, "KAFKA_BOOTSTRAP", "localhost:9092"),
+                env(vars, "KAFKA_TOPIC", "payment-events"),
                 // together under RELAY_PUBLISH_TIMEOUT_MS, checked at boot
-                envInt("KAFKA_MAX_BLOCK_MS", 1_000),
-                envInt("KAFKA_REQUEST_TIMEOUT_MS", 1_500),
-                envInt("KAFKA_DELIVERY_TIMEOUT_MS", 2_500));
+                envInt(vars, "KAFKA_MAX_BLOCK_MS", 1_000),
+                envInt(vars, "KAFKA_REQUEST_TIMEOUT_MS", 1_500),
+                envInt(vars, "KAFKA_DELIVERY_TIMEOUT_MS", 2_500));
     }
 
     public String jdbcUrl() {
@@ -74,13 +86,13 @@ public record AppConfig(
         return "redis://%s:%d".formatted(redisHost, redisPort);
     }
 
-    private static String env(String name, String fallback) {
-        String v = System.getenv(name);
+    private static String env(Map<String, String> vars, String name, String fallback) {
+        String v = vars.get(name);
         return (v == null || v.isBlank()) ? fallback : v;
     }
 
-    private static int envInt(String name, int fallback) {
-        String v = System.getenv(name);
+    private static int envInt(Map<String, String> vars, String name, int fallback) {
+        String v = vars.get(name);
         if (v == null || v.isBlank()) {
             return fallback;
         }

@@ -1,9 +1,13 @@
 package com.nnviet.payment.testsupport;
 
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 
@@ -54,6 +58,28 @@ public final class TestDb {
         }
         try (Connection conn = open(); Statement stmt = conn.createStatement()) {
             stmt.execute(ddl);
+        }
+    }
+
+    /** Pool on the test database; a short connection timeout, so running out is quick to test. */
+    public static HikariDataSource pool(int size) {
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl(URL);
+        config.setUsername(USER);
+        config.setPassword(PASSWORD);
+        config.setMaximumPoolSize(size);
+        config.setConnectionTimeout(250);
+        return new HikariDataSource(config);
+    }
+
+    /** First column of the first row, as a number. */
+    public static long queryLong(String sql) {
+        try (Connection conn = open(); Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+            rs.next();
+            return rs.getLong(1);
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
         }
     }
 

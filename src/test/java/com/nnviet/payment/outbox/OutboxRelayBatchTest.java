@@ -2,7 +2,6 @@ package com.nnviet.payment.outbox;
 
 import com.nnviet.payment.common.db.Tx;
 import com.nnviet.payment.testsupport.TestDb;
-import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import io.vertx.core.json.JsonObject;
 import org.apache.kafka.common.errors.RecordTooLargeException;
@@ -13,29 +12,23 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** One relay batch against the real outbox table: what each kind of failure leaves behind. */
 class OutboxRelayBatchTest {
 
-    private static final int CONNECTION_TIMEOUT_MS = 250; // the shortest Hikari allows
     private static final int PUBLISH_THREADS = 2;
     private static final long PUBLISH_TIMEOUT_MS = 5_000;
     private static final long SHORT_PUBLISH_TIMEOUT_MS = 200;
@@ -49,13 +42,7 @@ class OutboxRelayBatchTest {
         Assumptions.assumeTrue(TestDb.available(), TestDb.SKIP_MESSAGE);
         TestDb.ensureSchema();
         TestDb.truncateAll();
-        HikariConfig config = new HikariConfig();
-        config.setJdbcUrl(TestDb.URL);
-        config.setUsername(TestDb.USER);
-        config.setPassword(TestDb.PASSWORD);
-        config.setMaximumPoolSize(1);
-        config.setConnectionTimeout(CONNECTION_TIMEOUT_MS);
-        dataSource = new HikariDataSource(config);
+        dataSource = TestDb.pool(1);
     }
 
     @AfterEach
@@ -206,14 +193,12 @@ class OutboxRelayBatchTest {
         OutboxRelay relay = relay(event -> { });
         try (Connection ignored = dataSource.getConnection()) {
             relay.tick();
-            await(() -> waitingForConnection() == 1, "the tick must ask for a connection");
-            await(() -> waitingForConnection() == 0, "the tick must give up waiting");
-            assertEquals(0, count("attempts > 0"));
+            assertEquals(1, count("attempts = 0"), "the only connection was taken");
         }
-        await(() -> {
-            relay.tick();
-            return count("published_at IS NOT NULL") == 1;
-        }, "a later tick must publish the event");
+
+        relay.tick();
+
+        assertEquals(1, count("published_at IS NOT NULL"));
     }
 
     // ---------- helpers ----------
@@ -237,8 +222,8 @@ class OutboxRelayBatchTest {
 
     private OutboxRelay relay(OutboxRepository outbox, long publishTimeoutMs,
                               EventPublisher publisher) {
-        return new OutboxRelay(new Tx(dataSource, null), outbox, publisher,
-                new OutboxRelay.Settings(100, 50, publishTimeoutMs, 30_000, PUBLISH_THREADS, 3,
+        return new OutboxRelay(new Tx(dataSource), outbox, publisher,
+                new OutboxRelay.Settings(50, publishTimeoutMs, 30_000, PUBLISH_THREADS, 3,
                         60_000, 60_000));
     }
 
@@ -246,10 +231,6 @@ class OutboxRelayBatchTest {
         return event -> {
             throw failure;
         };
-    }
-
-    private int waitingForConnection() {
-        return dataSource.getHikariPoolMXBean().getThreadsAwaitingConnection();
     }
 
     private static List<UUID> insertEvents(int n) throws Exception {
@@ -263,22 +244,6 @@ class OutboxRelayBatchTest {
     }
 
     private static long count(String condition) {
-        try (Connection conn = TestDb.open();
-             PreparedStatement ps = conn.prepareStatement(
-                     "SELECT count(*) FROM outbox WHERE " + condition);
-             ResultSet rs = ps.executeQuery()) {
-            rs.next();
-            return rs.getLong(1);
-        } catch (SQLException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static void await(BooleanSupplier condition, String message) throws Exception {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (!condition.getAsBoolean()) {
-            assertTrue(System.nanoTime() < deadline, message);
-            Thread.sleep(5);
-        }
+        return TestDb.queryLong("SELECT count(*) FROM outbox WHERE " + condition);
     }
 }

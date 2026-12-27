@@ -3,8 +3,6 @@ package com.nnviet.payment.common.db;
 import com.nnviet.payment.testsupport.TestDb;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import io.vertx.mutiny.core.Vertx;
-import io.vertx.mutiny.core.WorkerExecutor;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -14,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.time.Duration;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TxTest {
 
-    private static Vertx vertx;
     private static HikariDataSource dataSource;
     private static Tx tx;
 
@@ -37,18 +33,13 @@ class TxTest {
         hc.setPassword(TestDb.PASSWORD);
         hc.setMaximumPoolSize(4);
         dataSource = new HikariDataSource(hc);
-        vertx = Vertx.vertx();
-        WorkerExecutor executor = vertx.createSharedWorkerExecutor("test-db", 4);
-        tx = new Tx(dataSource, executor);
+        tx = new Tx(dataSource);
     }
 
     @AfterAll
     static void tearDown() {
         if (dataSource != null) {
             dataSource.close();
-        }
-        if (vertx != null) {
-            vertx.closeAndAwait();
         }
     }
 
@@ -58,12 +49,12 @@ class TxTest {
     }
 
     @Test
-    void commitsOnSuccess() {
+    void commitsOnSuccess() throws Exception {
         UUID id = UUID.randomUUID();
         tx.inTx(conn -> {
             insertWallet(conn, id);
             return null;
-        }).await().atMost(Duration.ofSeconds(10));
+        });
         assertTrue(walletExists(id), "committed row must be visible afterwards");
     }
 
@@ -74,7 +65,7 @@ class TxTest {
                 tx.inTx(conn -> {
                     insertWallet(conn, id);
                     throw new IllegalStateException("boom after the insert");
-                }).await().atMost(Duration.ofSeconds(10)));
+                }));
         assertEquals(false, walletExists(id),
                 "the insert must have rolled back with the failure");
     }

@@ -2,13 +2,10 @@ package com.nnviet.payment.common.db;
 
 import com.nnviet.payment.common.bench.PhaseTimings;
 import com.nnviet.payment.common.bench.PhaseTimings.Mark;
-import io.smallrye.mutiny.Uni;
-import io.vertx.mutiny.core.WorkerExecutor;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.concurrent.Callable;
 
 /**
  * The transaction boundary: one workflow = one connection = one transaction.
@@ -22,25 +19,16 @@ public class Tx {
     }
 
     private final DataSource dataSource;
-    private final WorkerExecutor executor;
 
-    public Tx(DataSource dataSource, WorkerExecutor executor) {
+    public Tx(DataSource dataSource) {
         this.dataSource = dataSource;
-        this.executor = executor;
     }
 
-    /** Runs the block in a transaction on a worker thread. */
-    public <T> Uni<T> inTx(TxBlock<T> block) {
-        // ordered=false: requests must not queue behind each other; row locks do the ordering.
-        long submittedAt = PhaseTimings.global().now();
-        return executor.executeBlocking(() -> {
-            PhaseTimings.global().begin(submittedAt);
-            return runBlocking(block);
-        }, false);
-    }
-
-    /** Same, but blocking: for callers on a thread that may block (hold sweeper, outbox relay). */
-    public <T> T runBlocking(TxBlock<T> block) throws Exception {
+    /**
+     * Runs the block, then commits; an exception from it rolls everything back and is rethrown.
+     * Blocks the calling thread, so never call it on the event loop.
+     */
+    public <T> T inTx(TxBlock<T> block) throws Exception {
         PhaseTimings timings = PhaseTimings.global(); // no-op unless BENCH_TIMING=true
         try {
             timings.mark(Mark.CONN_START);
@@ -64,11 +52,6 @@ public class Tx {
         } finally {
             timings.clear();
         }
-    }
-
-    /** Offloads non-transactional blocking work to the worker pool. */
-    public <T> Uni<T> offload(Callable<T> work) {
-        return executor.executeBlocking(work, false);
     }
 
     private static void rollbackQuietly(Connection conn) {

@@ -24,7 +24,7 @@ public final class ErrorMapper {
             return;
         }
         if (failure == null) {
-            // ctx.fail(statusCode) without a throwable, e.g. vertx-web 404
+            // ctx.fail(statusCode) without a throwable, e.g. 503 while shutting down
             int status = ctx.statusCode() > 0 ? ctx.statusCode() : 500;
             respond(ctx, status, "HTTP_" + status, "request failed with status " + status);
             return;

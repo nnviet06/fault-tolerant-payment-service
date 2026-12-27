@@ -5,11 +5,40 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.mutiny.ext.web.RoutingContext;
 
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
 
 /** Request/response helpers shared by the HTTP handlers. */
 public final class Web {
 
+    @FunctionalInterface
+    public interface BlockingHandler {
+        void handle(RoutingContext ctx) throws Exception;
+    }
+
     private Web() {
+    }
+
+    /**
+     * Runs a whole request on a pool thread, so the handler may block. What it throws goes to
+     * ErrorMapper; a pool that is shutting down answers 503.
+     */
+    public static Consumer<RoutingContext> blocking(Executor requestThreads,
+                                                    BlockingHandler handler) {
+        return ctx -> {
+            try {
+                requestThreads.execute(() -> {
+                    try {
+                        handler.handle(ctx);
+                    } catch (Throwable failure) {
+                        ctx.fail(failure);
+                    }
+                });
+            } catch (RejectedExecutionException e) {
+                ctx.fail(503);
+            }
+        };
     }
 
     public static JsonObject requireJsonBody(RoutingContext ctx) {

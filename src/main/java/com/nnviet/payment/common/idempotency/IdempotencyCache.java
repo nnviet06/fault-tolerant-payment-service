@@ -1,13 +1,14 @@
 package com.nnviet.payment.common.idempotency;
 
-import io.smallrye.mutiny.Uni;
+import io.vertx.core.Future;
 import io.vertx.core.json.JsonObject;
-import io.vertx.mutiny.redis.client.RedisAPI;
+import io.vertx.redis.client.RedisAPI;
+import io.vertx.redis.client.Response;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Redis cache of finished responses in front of Postgres. Any Redis failure is a cache miss;
@@ -17,8 +18,8 @@ public class IdempotencyCache {
 
     private static final Logger log = LoggerFactory.getLogger(IdempotencyCache.class);
 
-    /** Longest wait on an unreachable Redis before falling through to Postgres. */
-    private static final Duration LOOKUP_TIMEOUT = Duration.ofMillis(250);
+    /** Longest a request thread waits for Redis before going on without it. */
+    private static final long REDIS_TIMEOUT_MS = 250;
 
     private final RedisAPI redis;
     private final int ttlSeconds;
@@ -31,30 +32,49 @@ public class IdempotencyCache {
     public record CachedResponse(String requestHash, int status, JsonObject body) {
     }
 
-    /** Emits null on miss, timeout, or any Redis failure. */
-    public Uni<CachedResponse> lookup(String idemKey) {
-        return redis.get(key(idemKey))
-                .ifNoItem().after(LOOKUP_TIMEOUT).fail()
-                .map(response -> response == null ? null : decode(response.toString()))
-                .onFailure().recoverWithItem(failure -> {
-                    log.debug("idempotency cache lookup degraded to miss: {}", failure.toString());
-                    return null;
-                });
+    /** Null on a miss, a timeout or any Redis failure. */
+    public CachedResponse lookup(String idemKey) {
+        try {
+            Response response = await(redis.get(key(idemKey)));
+            return response == null ? null : decode(response.toString());
+        } catch (Exception e) {
+            log.debug("idempotency cache lookup degraded to miss: {}", e.toString());
+            return null;
+        }
     }
 
-    /** Fire-and-forget: a failed store only costs a later cache miss. */
+    /** Does not wait for Redis and never throws: a failed store only costs a later cache miss. */
     public void store(String idemKey, String requestHash, int status, JsonObject body) {
-        String value = new JsonObject()
-                .put("h", requestHash)
-                .put("s", status)
-                .put("b", body)
-                .encode();
-        redis.set(List.of(key(idemKey), value, "EX", String.valueOf(ttlSeconds)))
-                .subscribe().with(
-                        ok -> {
-                        },
-                        failure -> log.debug("idempotency cache store skipped: {}",
-                                failure.toString()));
+        try {
+            String value = new JsonObject()
+                    .put("h", requestHash)
+                    .put("s", status)
+                    .put("b", body)
+                    .encode();
+            redis.set(List.of(key(idemKey), value, "EX", String.valueOf(ttlSeconds)))
+                    .onFailure(IdempotencyCache::logSkippedStore);
+        } catch (RuntimeException e) {
+            logSkippedStore(e);
+        }
+    }
+
+    /** True if Redis answers a ping in time. */
+    public boolean isUp() {
+        try {
+            await(redis.ping(List.of()));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static Response await(Future<Response> reply) throws Exception {
+        return reply.toCompletionStage().toCompletableFuture()
+                .get(REDIS_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+    }
+
+    private static void logSkippedStore(Throwable failure) {
+        log.debug("idempotency cache store skipped: {}", failure.toString());
     }
 
     private static CachedResponse decode(String value) {

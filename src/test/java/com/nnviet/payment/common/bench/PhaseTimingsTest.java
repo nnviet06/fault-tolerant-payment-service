@@ -23,7 +23,6 @@ class PhaseTimingsTest {
 
     /** Drops every mark in transaction order; each mark is 1 µs after the previous. */
     private static void fullTransfer(PhaseTimings t) {
-        t.begin(t.now());                 // SUBMIT, START
         t.mark(Mark.CONN_START);
         t.mark(Mark.CONN_END);
         t.mark(Mark.ROW_START);
@@ -45,7 +44,6 @@ class PhaseTimingsTest {
         JsonObject snap = t.snapshot();
         assertFalse(snap.getBoolean("enabled"));
         assertEquals(0, snap.getInteger("samples"));
-        assertEquals(0, t.now());
     }
 
     @Test
@@ -57,7 +55,6 @@ class PhaseTimingsTest {
         JsonObject snap = t.snapshot();
         assertEquals(1, snap.getInteger("samples"));
         // consecutive marks are 1 µs apart
-        assertEquals(1.0, stat(snap, "W_queue", "mean_us"));
         assertEquals(1.0, stat(snap, "W_conn", "mean_us"));
         assertEquals(1.0, stat(snap, "W_row", "mean_us"));
         assertEquals(1.0, stat(snap, "H_work", "mean_us"));
@@ -68,7 +65,6 @@ class PhaseTimingsTest {
     @Test
     void transactionThatNeverLockedTheWalletRowsIsNotRecorded() {
         PhaseTimings t = new PhaseTimings(true, 10, new StepClock()::read);
-        t.begin(t.now());
         t.mark(Mark.CONN_START);
         t.mark(Mark.CONN_END);
         t.mark(Mark.COMMIT_START);
@@ -82,12 +78,10 @@ class PhaseTimingsTest {
     void clearPreventsStaleMarksLeakingIntoTheNextTransaction() {
         PhaseTimings t = new PhaseTimings(true, 10, new StepClock()::read);
         // a transfer that rolls back after locking its rows: marks set, never recorded
-        t.begin(t.now());
         t.mark(Mark.ROW_START);
         t.mark(Mark.ROW_END);
         t.clear();
         // next transaction on the same thread (e.g. a deposit) commits without row marks
-        t.begin(t.now());
         t.mark(Mark.CONN_START);
         t.mark(Mark.CONN_END);
         t.mark(Mark.COMMIT_START);

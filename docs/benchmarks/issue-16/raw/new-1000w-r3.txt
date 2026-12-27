@@ -1,0 +1,31 @@
+# new-1000w-r3
+date: 2026-12-27T15:09:04Z
+git: 2279d15 (jar 2279d15.jar; checked out: 102f701)
+config: clients=32 wallets=1000 BENCH_TIMING=false sampler=no measureSec=60
+synchronous_commit before=on after=on
+
+## LoadDriver
+== LoadDriver ==
+baseUrl=http://localhost:8080 levels=32 warmupSec=10 measureSec=60 cooldownSec=0 wallets=1000 timings=false
+started 2026-12-27T15:07:36.436246800Z
+seeded 1000 wallets @ 1e12 minor units each
+
+--- level: 32 clients ---
+MEASURE_START 2026-12-27T15:08:03.371523800Z
+MEASURE_END 2026-12-27T15:09:03.385177100Z
+clients=32 window=60.01s committed=81205 tps=1353.1 non201=0 [none]
+
+
+== SWEEP SUMMARY ==
+| clients | window s | committed (201) | throughput tps | non-201 total | breakdown |
+|---|---|---|---|---|---|
+| 32 | 60.01 | 81205 | 1353.1 | 0 | none |
+
+finished 2026-12-27T15:09:03.407427100Z
+
+## autovacuum inside the measure window (pg_stat_user_tables delta)
+holds              autovacuum +0  autoanalyze +0
+idempotency_keys   autovacuum +1  autoanalyze +1
+ledger_entries     autovacuum +1  autoanalyze +1
+outbox             autovacuum +1  autoanalyze +1
+wallets            autovacuum +1  autoanalyze +1

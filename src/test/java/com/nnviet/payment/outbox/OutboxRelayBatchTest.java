@@ -1,9 +1,9 @@
 package com.nnviet.payment.outbox;
 
+import com.nnviet.payment.common.Json;
 import com.nnviet.payment.common.db.Tx;
 import com.nnviet.payment.testsupport.TestDb;
 import com.zaxxer.hikari.HikariDataSource;
-import io.vertx.core.json.JsonObject;
 import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
@@ -237,7 +237,7 @@ class OutboxRelayBatchTest {
         List<UUID> ids = new ArrayList<>();
         try (Connection conn = TestDb.open()) {
             for (int i = 0; i < n; i++) {
-                ids.add(new OutboxWriter().write(conn, "test.event", new JsonObject().put("n", i)));
+                ids.add(new OutboxWriter().write(conn, "test.event", Json.object().put("n", i)));
             }
         }
         return ids;

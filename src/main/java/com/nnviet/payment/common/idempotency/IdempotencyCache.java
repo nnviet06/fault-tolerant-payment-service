@@ -1,13 +1,15 @@
 package com.nnviet.payment.common.idempotency;
 
+import com.nnviet.payment.common.Json;
 import io.vertx.core.Future;
-import io.vertx.core.json.JsonObject;
 import io.vertx.redis.client.RedisAPI;
 import io.vertx.redis.client.Response;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -29,7 +31,7 @@ public class IdempotencyCache {
         this.ttlSeconds = ttlSeconds;
     }
 
-    public record CachedResponse(String requestHash, int status, JsonObject body) {
+    public record CachedResponse(String requestHash, int status, ObjectNode body) {
     }
 
     /** Null on a miss, a timeout or any Redis failure. */
@@ -44,13 +46,12 @@ public class IdempotencyCache {
     }
 
     /** Does not wait for Redis and never throws: a failed store only costs a later cache miss. */
-    public void store(String idemKey, String requestHash, int status, JsonObject body) {
+    public void store(String idemKey, String requestHash, int status, ObjectNode body) {
         try {
-            String value = new JsonObject()
+            String value = Json.write(Json.object()
                     .put("h", requestHash)
                     .put("s", status)
-                    .put("b", body)
-                    .encode();
+                    .set("b", body));
             redis.set(List.of(key(idemKey), value, "EX", String.valueOf(ttlSeconds)))
                     .onFailure(IdempotencyCache::logSkippedStore);
         } catch (RuntimeException e) {
@@ -78,9 +79,9 @@ public class IdempotencyCache {
     }
 
     private static CachedResponse decode(String value) {
-        JsonObject json = new JsonObject(value);
-        return new CachedResponse(json.getString("h"), json.getInteger("s"),
-                json.getJsonObject("b"));
+        ObjectNode json = Json.parse(value);
+        return new CachedResponse(Objects.requireNonNull(json.required("h").stringValue()),
+                json.required("s").intValue(), (ObjectNode) json.required("b"));
     }
 
     private static String key(String idemKey) {

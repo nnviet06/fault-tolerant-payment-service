@@ -1,9 +1,10 @@
 package com.nnviet.payment.common.errors;
 
-import io.vertx.core.json.JsonObject;
+import com.nnviet.payment.common.Json;
 import io.vertx.ext.web.RoutingContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Turns failures into JSON errors: a DomainException keeps its status and code, anything else is 500.
@@ -44,11 +45,11 @@ public final class ErrorMapper {
     }
 
     private static void respond(RoutingContext ctx, int status, String code, String message) {
-        JsonObject body = new JsonObject()
-                .put("error", new JsonObject().put("code", code).put("message", message));
+        ObjectNode body = Json.object()
+                .set("error", Json.object().put("code", code).put("message", message));
         ctx.response()
                 .setStatusCode(status)
                 .putHeader("content-type", "application/json")
-                .end(body.encode());
+                .end(Json.write(body));
     }
 }

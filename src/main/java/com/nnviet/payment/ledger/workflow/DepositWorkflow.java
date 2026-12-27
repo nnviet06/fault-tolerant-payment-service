@@ -1,12 +1,13 @@
 package com.nnviet.payment.ledger.workflow;
 
+import com.nnviet.payment.common.Json;
 import com.nnviet.payment.common.Money;
 import com.nnviet.payment.ledger.LedgerEntry;
 import com.nnviet.payment.ledger.task.AppendLedgerEntryTask;
 import com.nnviet.payment.outbox.OutboxWriter;
 import com.nnviet.payment.wallet.Wallet;
 import com.nnviet.payment.wallet.WalletRepository;
-import io.vertx.core.json.JsonObject;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -28,14 +29,14 @@ public class DepositWorkflow {
         this.outbox = outbox;
     }
 
-    public JsonObject run(Connection conn, UUID walletId, long amount, String idemKey)
+    public ObjectNode run(Connection conn, UUID walletId, long amount, String idemKey)
             throws SQLException {
         Wallet wallet = wallets.lockById(conn, walletId);
         LedgerEntry entry = appendEntry.append(conn, LedgerEntry.DEPOSIT,
                 null, wallet, amount, null, idemKey);
         outbox.write(conn, "deposit.recorded", entry.toJson());
-        return new JsonObject()
-                .put("entry", entry.toJson())
+        return Json.object()
+                .set("entry", entry.toJson())
                 .put("balanceAfter", Money.add(wallet.balance(), amount));
     }
 }

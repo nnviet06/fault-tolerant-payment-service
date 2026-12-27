@@ -1,6 +1,7 @@
 package com.nnviet.payment.ledger;
 
 import com.nnviet.payment.common.Hashes;
+import com.nnviet.payment.common.Json;
 import com.nnviet.payment.common.Money;
 import com.nnviet.payment.common.db.Tx;
 import com.nnviet.payment.common.errors.ValidationException;
@@ -12,18 +13,19 @@ import com.nnviet.payment.ledger.workflow.HoldWorkflow;
 import com.nnviet.payment.ledger.workflow.RollbackHoldWorkflow;
 import com.nnviet.payment.ledger.workflow.TransferWorkflow;
 import com.nnviet.payment.ledger.workflow.WithdrawWorkflow;
-import io.vertx.core.json.JsonArray;
-import io.vertx.core.json.JsonObject;
 import io.vertx.ext.web.Router;
 import io.vertx.ext.web.RoutingContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 
 /**
- * Ledger HTTP routes; every money movement enters here, needs an Idempotency-Key, and is one transaction.
- * Request hashes use parsed values, so the same request with reordered JSON keys still replays.
+ * Ledger HTTP routes. Every money movement enters here, needs an Idempotency-Key and is one
+ * transaction. Request hashes use parsed values, so reordered JSON keys still replay.
  */
 public class LedgerHandler {
 
@@ -58,16 +60,17 @@ public class LedgerHandler {
         router.post("/transfers").handler(Web.blocking(requestThreads, this::transferHandler));
         router.post("/holds").handler(Web.blocking(requestThreads, this::holdHandler));
         router.post("/holds/:id/commit").handler(Web.blocking(requestThreads, this::commitHoldHandler));
-        router.post("/holds/:id/rollback").handler(Web.blocking(requestThreads, this::rollbackHoldHandler));
+        router.post("/holds/:id/rollback")
+                .handler(Web.blocking(requestThreads, this::rollbackHoldHandler));
         router.get("/ledger/entries").handler(Web.blocking(requestThreads, this::listEntries));
         router.get("/ledger/verify").handler(Web.blocking(requestThreads, this::verifyChain));
     }
 
     private void depositHandler(RoutingContext ctx) throws Exception {
         String idemKey = requireIdemKey(ctx);
-        JsonObject body = Web.requireJsonBody(ctx);
-        UUID walletId = Web.requireUuid(body.getString("walletId"), "walletId");
-        long amount = Money.requireAmount(body.getValue("amount"));
+        ObjectNode body = Web.requireJsonBody(ctx);
+        UUID walletId = Web.requireUuid(Json.text(body, "walletId"), "walletId");
+        long amount = Money.requireAmount(body.get("amount"));
         String requestHash = Hashes.sha256Hex("POST|/deposits|" + walletId + "|" + amount);
         respond(ctx, idempotency.execute(idemKey, requestHash, 201,
                 conn -> deposit.run(conn, walletId, amount, idemKey)));
@@ -75,9 +78,9 @@ public class LedgerHandler {
 
     private void withdrawHandler(RoutingContext ctx) throws Exception {
         String idemKey = requireIdemKey(ctx);
-        JsonObject body = Web.requireJsonBody(ctx);
-        UUID walletId = Web.requireUuid(body.getString("walletId"), "walletId");
-        long amount = Money.requireAmount(body.getValue("amount"));
+        ObjectNode body = Web.requireJsonBody(ctx);
+        UUID walletId = Web.requireUuid(Json.text(body, "walletId"), "walletId");
+        long amount = Money.requireAmount(body.get("amount"));
         String requestHash = Hashes.sha256Hex("POST|/withdrawals|" + walletId + "|" + amount);
         respond(ctx, idempotency.execute(idemKey, requestHash, 201,
                 conn -> withdraw.run(conn, walletId, amount, idemKey)));
@@ -85,10 +88,10 @@ public class LedgerHandler {
 
     private void transferHandler(RoutingContext ctx) throws Exception {
         String idemKey = requireIdemKey(ctx);
-        JsonObject body = Web.requireJsonBody(ctx);
-        UUID fromWalletId = Web.requireUuid(body.getString("fromWalletId"), "fromWalletId");
-        UUID toWalletId = Web.requireUuid(body.getString("toWalletId"), "toWalletId");
-        long amount = Money.requireAmount(body.getValue("amount"));
+        ObjectNode body = Web.requireJsonBody(ctx);
+        UUID fromWalletId = Web.requireUuid(Json.text(body, "fromWalletId"), "fromWalletId");
+        UUID toWalletId = Web.requireUuid(Json.text(body, "toWalletId"), "toWalletId");
+        long amount = Money.requireAmount(body.get("amount"));
         String requestHash = Hashes.sha256Hex(
                 "POST|/transfers|" + fromWalletId + "|" + toWalletId + "|" + amount);
         respond(ctx, idempotency.execute(idemKey, requestHash, 201,
@@ -97,10 +100,10 @@ public class LedgerHandler {
 
     private void holdHandler(RoutingContext ctx) throws Exception {
         String idemKey = requireIdemKey(ctx);
-        JsonObject body = Web.requireJsonBody(ctx);
-        UUID walletId = Web.requireUuid(body.getString("walletId"), "walletId");
-        long amount = Money.requireAmount(body.getValue("amount"));
-        int ttlSeconds = requireTtlSeconds(body.getValue("ttlSeconds"));
+        ObjectNode body = Web.requireJsonBody(ctx);
+        UUID walletId = Web.requireUuid(Json.text(body, "walletId"), "walletId");
+        long amount = Money.requireAmount(body.get("amount"));
+        int ttlSeconds = requireTtlSeconds(body.get("ttlSeconds"));
         String requestHash = Hashes.sha256Hex(
                 "POST|/holds|" + walletId + "|" + amount + "|" + ttlSeconds);
         respond(ctx, idempotency.execute(idemKey, requestHash, 201,
@@ -110,9 +113,9 @@ public class LedgerHandler {
     private void commitHoldHandler(RoutingContext ctx) throws Exception {
         String idemKey = requireIdemKey(ctx);
         UUID holdId = Web.requireUuid(ctx.pathParam("id"), "hold id");
-        JsonObject body = Web.requireJsonBody(ctx);
+        ObjectNode body = Web.requireJsonBody(ctx);
         UUID destinationWalletId =
-                Web.requireUuid(body.getString("destinationWalletId"), "destinationWalletId");
+                Web.requireUuid(Json.text(body, "destinationWalletId"), "destinationWalletId");
         String requestHash = Hashes.sha256Hex(
                 "POST|/holds/commit|" + holdId + "|" + destinationWalletId);
         respond(ctx, idempotency.execute(idemKey, requestHash, 200,
@@ -134,9 +137,9 @@ public class LedgerHandler {
                 ? ledger.listRecent(conn, limit)
                 : ledger.listByWallet(conn,
                         Web.requireUuid(walletParams.get(0), "walletId"), limit));
-        JsonArray json = new JsonArray();
+        ArrayNode json = Json.array();
         entries.forEach(e -> json.add(e.toJson()));
-        Web.respondJson(ctx, 200, new JsonObject().put("entries", json));
+        Web.respondJson(ctx, 200, Json.object().set("entries", json));
     }
 
     private void verifyChain(RoutingContext ctx) throws Exception {
@@ -152,13 +155,14 @@ public class LedgerHandler {
         return key.trim();
     }
 
-    private static int requireTtlSeconds(Object jsonValue) {
-        if (jsonValue == null) {
+    private static int requireTtlSeconds(JsonNode jsonValue) {
+        if (jsonValue == null || jsonValue.isNull()) {
             throw new ValidationException("ttlSeconds is required");
         }
-        if (!(jsonValue instanceof Integer ttl)) {
+        if (!jsonValue.isInt()) {
             throw new ValidationException("ttlSeconds must be an integer between 1 and 86400");
         }
+        int ttl = jsonValue.intValue();
         if (ttl < 1 || ttl > 86_400) {
             throw new ValidationException("ttlSeconds must be between 1 and 86400");
         }
@@ -185,6 +189,6 @@ public class LedgerHandler {
                 .setStatusCode(outcome.status())
                 .putHeader("content-type", "application/json")
                 .putHeader("X-Idempotent-Replay", String.valueOf(outcome.replayed()))
-                .end(outcome.body().encode());
+                .end(Json.write(outcome.body()));
     }
 }

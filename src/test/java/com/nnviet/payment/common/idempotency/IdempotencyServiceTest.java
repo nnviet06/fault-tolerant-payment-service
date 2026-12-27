@@ -1,20 +1,23 @@
 package com.nnviet.payment.common.idempotency;
 
+import com.nnviet.payment.common.Json;
 import com.nnviet.payment.common.db.Tx;
 import com.nnviet.payment.testsupport.TestDb;
 import com.zaxxer.hikari.HikariDataSource;
 import io.vertx.core.Future;
 import io.vertx.core.Promise;
-import io.vertx.core.json.JsonObject;
 import io.vertx.redis.client.Command;
 import io.vertx.redis.client.RedisAPI;
 import io.vertx.redis.client.Response;
+import io.vertx.redis.client.ResponseType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -27,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class IdempotencyServiceTest {
 
     private static final Duration LIMIT = Duration.ofSeconds(5);
-    private static final JsonObject BODY = new JsonObject().put("ok", true);
+    private static final ObjectNode BODY = Json.object().put("ok", true);
 
     private final AtomicInteger runs = new AtomicInteger();
     private final AtomicInteger stores = new AtomicInteger();
@@ -85,6 +88,30 @@ class IdempotencyServiceTest {
         assertFalse(execute(service).replayed());
         assertTrue(execute(service).replayed());
         assertEquals(1, runs.get());
+    }
+
+    @Test
+    void anUnreadableCachedValueIsAMiss() throws Exception {
+        for (String value : List.of("", "null", "[]", "{}", "{\"h\":null,\"s\":201,\"b\":{}}",
+                "{\"h\":\"hash-1\",\"s\":\"201\",\"b\":{}}", "{\"h\":\"hash-1\",\"s\":201,\"b\":null}")) {
+            IdempotencyService service = service(command -> Future.succeededFuture(text(value)));
+            assertEquals(BODY, execute(service).body(), value);
+        }
+        assertEquals(1, runs.get());
+    }
+
+    private static Response text(String value) {
+        return new Response() {
+            @Override
+            public ResponseType type() {
+                return ResponseType.BULK;
+            }
+
+            @Override
+            public String toString() {
+                return value;
+            }
+        };
     }
 
     private IdempotencyService.IdemOutcome execute(IdempotencyService service) throws Exception {

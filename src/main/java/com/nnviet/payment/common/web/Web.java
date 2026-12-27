@@ -1,9 +1,11 @@
 package com.nnviet.payment.common.web;
 
+import com.nnviet.payment.common.Json;
 import com.nnviet.payment.common.errors.ValidationException;
 import io.vertx.core.Handler;
-import io.vertx.core.json.JsonObject;
+import io.vertx.core.buffer.Buffer;
 import io.vertx.ext.web.RoutingContext;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.UUID;
 import java.util.concurrent.Executor;
@@ -41,10 +43,11 @@ public final class Web {
         };
     }
 
-    public static JsonObject requireJsonBody(RoutingContext ctx) {
-        JsonObject body;
+    public static ObjectNode requireJsonBody(RoutingContext ctx) {
+        ObjectNode body;
         try {
-            body = ctx.body().asJsonObject();
+            Buffer raw = ctx.body().buffer();
+            body = raw == null ? null : Json.parse(raw.getBytes());
         } catch (Exception e) {
             throw new ValidationException("request body must be valid JSON");
         }
@@ -65,10 +68,10 @@ public final class Web {
         }
     }
 
-    public static void respondJson(RoutingContext ctx, int status, JsonObject body) {
+    public static void respondJson(RoutingContext ctx, int status, ObjectNode body) {
         ctx.response()
                 .setStatusCode(status)
                 .putHeader("content-type", "application/json")
-                .end(body.encode());
+                .end(Json.write(body));
     }
 }

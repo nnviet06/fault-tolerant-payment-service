@@ -1,12 +1,12 @@
 package com.nnviet.payment.ledger.workflow;
 
+import com.nnviet.payment.common.Json;
 import com.nnviet.payment.common.db.Tx;
 import com.nnviet.payment.ledger.Hold;
 import com.nnviet.payment.ledger.HoldRepository;
 import com.nnviet.payment.ledger.task.SettleHoldTask;
 import com.nnviet.payment.outbox.OutboxWriter;
 import com.nnviet.payment.wallet.WalletRepository;
-import io.vertx.core.json.JsonObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -73,7 +73,7 @@ public class ExpireHoldsWorkflow {
         if (!won) {
             return 0; // a commit or rollback settled it first
         }
-        outbox.write(conn, "hold.expired", new JsonObject()
+        outbox.write(conn, "hold.expired", Json.object()
                 .put("holdId", hold.id().toString())
                 .put("walletId", hold.walletId().toString())
                 .put("amount", hold.amount()));

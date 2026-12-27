@@ -1,9 +1,10 @@
 package com.nnviet.payment.wallet;
 
+import com.nnviet.payment.common.Json;
 import com.nnviet.payment.common.web.Web;
-import io.vertx.core.json.JsonObject;
 import io.vertx.ext.web.Router;
 import io.vertx.ext.web.RoutingContext;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.UUID;
 import java.util.concurrent.Executor;
@@ -26,8 +27,8 @@ public class WalletHandler {
     }
 
     private void create(RoutingContext ctx) throws Exception {
-        JsonObject body = Web.requireJsonBody(ctx);
-        String ownerName = body.getString("ownerName");
+        ObjectNode body = Web.requireJsonBody(ctx);
+        String ownerName = Json.text(body, "ownerName");
         Web.respondJson(ctx, 201, service.create(ownerName).toJson());
     }
 

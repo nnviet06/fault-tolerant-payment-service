@@ -31,6 +31,12 @@ public final class TestDb {
         return DriverManager.getConnection(URL, USER, PASSWORD);
     }
 
+    /** Another database on the same server. */
+    public static Connection open(String database) throws SQLException {
+        return DriverManager.getConnection(
+                URL.replace("/userdb", "/" + database), USER, PASSWORD);
+    }
+
     /** True when REQUIRE_DB=true: missing infrastructure must fail, not skip. */
     public static boolean required() {
         return "true".equalsIgnoreCase(System.getenv("REQUIRE_DB"));

@@ -1,6 +1,7 @@
 package com.nnviet.payment.common;
 
 import com.nnviet.payment.common.errors.ValidationException;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Money is a long count of minor units. Every request amount enters through here:
@@ -11,16 +12,16 @@ public final class Money {
     private Money() {
     }
 
-    /** Vert.x parses whole numbers as Integer/Long and fractions as Double, so instanceof is enough. */
-    public static long requireAmount(Object jsonValue) {
-        if (jsonValue == null) {
+    /** 10.0, 1e3, "100" and anything above 64 bits are refused, not converted. */
+    public static long requireAmount(JsonNode jsonValue) {
+        if (jsonValue == null || jsonValue.isNull()) {
             throw new ValidationException("amount is required");
         }
-        if (!(jsonValue instanceof Integer) && !(jsonValue instanceof Long)) {
+        if (!jsonValue.isInt() && !jsonValue.isLong()) {
             throw new ValidationException(
                     "amount must be an integer number of minor units (no decimals)");
         }
-        long amount = ((Number) jsonValue).longValue();
+        long amount = jsonValue.longValue();
         if (amount <= 0) {
             throw new ValidationException("amount must be positive");
         }

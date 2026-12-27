@@ -1,12 +1,13 @@
 package com.nnviet.payment.ledger.workflow;
 
+import com.nnviet.payment.common.Json;
 import com.nnviet.payment.ledger.Hold;
 import com.nnviet.payment.ledger.task.AcquireHoldTask;
 import com.nnviet.payment.ledger.task.ValidateBalanceTask;
 import com.nnviet.payment.outbox.OutboxWriter;
 import com.nnviet.payment.wallet.Wallet;
 import com.nnviet.payment.wallet.WalletRepository;
-import io.vertx.core.json.JsonObject;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -30,12 +31,12 @@ public class HoldWorkflow {
         this.outbox = outbox;
     }
 
-    public JsonObject run(Connection conn, UUID walletId, long amount, int ttlSeconds,
+    public ObjectNode run(Connection conn, UUID walletId, long amount, int ttlSeconds,
                           String idemKey) throws SQLException {
         Wallet wallet = wallets.lockById(conn, walletId);
         validateBalance.requireAvailable(wallet, amount);
         Hold hold = acquireHold.acquire(conn, wallet, amount, ttlSeconds);
         outbox.write(conn, "hold.created", hold.toJson());
-        return new JsonObject().put("hold", hold.toJson());
+        return Json.object().set("hold", hold.toJson());
     }
 }

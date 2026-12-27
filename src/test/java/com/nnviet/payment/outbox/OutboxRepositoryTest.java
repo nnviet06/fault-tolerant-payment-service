@@ -1,7 +1,7 @@
 package com.nnviet.payment.outbox;
 
+import com.nnviet.payment.common.Json;
 import com.nnviet.payment.testsupport.TestDb;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -255,7 +255,7 @@ class OutboxRepositoryTest {
     }
 
     private long insertEvent(Connection conn) throws Exception {
-        UUID eventId = writer.write(conn, "test.event", new JsonObject().put("n", 1));
+        UUID eventId = writer.write(conn, "test.event", Json.object().put("n", 1));
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT id FROM outbox WHERE event_id = ?")) {
             ps.setObject(1, eventId);

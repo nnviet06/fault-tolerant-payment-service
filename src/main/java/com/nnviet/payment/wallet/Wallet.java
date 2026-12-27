@@ -1,6 +1,7 @@
 package com.nnviet.payment.wallet;
 
-import io.vertx.core.json.JsonObject;
+import com.nnviet.payment.common.Json;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.UUID;
 
@@ -19,8 +20,8 @@ public record Wallet(UUID id, String ownerName, long balance, long heldAmount, C
         return balance - heldAmount;
     }
 
-    public JsonObject toJson() {
-        return new JsonObject()
+    public ObjectNode toJson() {
+        return Json.object()
                 .put("id", id.toString())
                 .put("ownerName", ownerName)
                 .put("balance", balance)

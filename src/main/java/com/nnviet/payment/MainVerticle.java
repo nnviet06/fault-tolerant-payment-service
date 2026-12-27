@@ -1,5 +1,6 @@
 package com.nnviet.payment;
 
+import com.nnviet.payment.common.Json;
 import com.nnviet.payment.common.Pools;
 import com.nnviet.payment.common.bench.PhaseTimings;
 import com.nnviet.payment.common.db.Tx;
@@ -40,7 +41,6 @@ import com.zaxxer.hikari.HikariDataSource;
 import io.vertx.core.AbstractVerticle;
 import io.vertx.core.Future;
 import io.vertx.core.Promise;
-import io.vertx.core.json.JsonObject;
 import io.vertx.ext.web.Router;
 import io.vertx.ext.web.RoutingContext;
 import io.vertx.ext.web.handler.BodyHandler;
@@ -192,7 +192,7 @@ public class MainVerticle extends AbstractVerticle {
                 Web.respondJson(ctx, 200, timings.snapshot()));
         router.post("/debug/timings/reset").handler(ctx -> {
             timings.reset();
-            Web.respondJson(ctx, 200, new JsonObject().put("reset", true));
+            Web.respondJson(ctx, 200, Json.object().put("reset", true));
         });
         log.warn("BENCH_TIMING=true: phase timings enabled, /debug/timings exposed");
     }
@@ -206,10 +206,10 @@ public class MainVerticle extends AbstractVerticle {
                 }
             });
         } catch (Exception e) {
-            Web.respondJson(ctx, 503, new JsonObject().put("status", "DOWN").put("db", "DOWN"));
+            Web.respondJson(ctx, 503, Json.object().put("status", "DOWN").put("db", "DOWN"));
             return;
         }
-        Web.respondJson(ctx, 200, new JsonObject()
+        Web.respondJson(ctx, 200, Json.object()
                 .put("status", "UP").put("db", "UP").put("redis", cache.isUp() ? "UP" : "DOWN"));
     }
 

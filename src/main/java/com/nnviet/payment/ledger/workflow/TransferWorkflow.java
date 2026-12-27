@@ -1,5 +1,6 @@
 package com.nnviet.payment.ledger.workflow;
 
+import com.nnviet.payment.common.Json;
 import com.nnviet.payment.common.bench.PhaseTimings;
 import com.nnviet.payment.common.bench.PhaseTimings.Mark;
 import com.nnviet.payment.common.errors.ValidationException;
@@ -9,7 +10,7 @@ import com.nnviet.payment.ledger.task.ValidateBalanceTask;
 import com.nnviet.payment.outbox.OutboxWriter;
 import com.nnviet.payment.wallet.Wallet;
 import com.nnviet.payment.wallet.WalletRepository;
-import io.vertx.core.json.JsonObject;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -34,7 +35,7 @@ public class TransferWorkflow {
         this.outbox = outbox;
     }
 
-    public JsonObject run(Connection conn, UUID fromWalletId, UUID toWalletId, long amount,
+    public ObjectNode run(Connection conn, UUID fromWalletId, UUID toWalletId, long amount,
                           String idemKey) throws SQLException {
         if (fromWalletId.equals(toWalletId)) {
             throw new ValidationException("cannot transfer to the same wallet");
@@ -54,6 +55,6 @@ public class TransferWorkflow {
         LedgerEntry entry = appendEntry.append(conn, LedgerEntry.TRANSFER,
                 from, to, amount, null, idemKey);
         outbox.write(conn, "transfer.recorded", entry.toJson());
-        return new JsonObject().put("entry", entry.toJson());
+        return Json.object().set("entry", entry.toJson());
     }
 }

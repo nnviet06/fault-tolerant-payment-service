@@ -1,6 +1,7 @@
 package com.nnviet.payment.common.bench;
 
-import io.vertx.core.json.JsonObject;
+import com.nnviet.payment.common.Json;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.Arrays;
 import java.util.function.LongSupplier;
@@ -126,13 +127,13 @@ public final class PhaseTimings {
     }
 
     /** Per-phase mean/p50/p95/p99/max in microseconds since the last reset, with count and window. */
-    public synchronized JsonObject snapshot() {
-        JsonObject json = new JsonObject()
+    public synchronized ObjectNode snapshot() {
+        ObjectNode json = Json.object()
                 .put("enabled", enabled)
                 .put("samples", count)
                 .put("dropped", dropped)
                 .put("windowSeconds", enabled ? (clock.getAsLong() - resetAt) / 1e9 : 0.0);
-        JsonObject phases = new JsonObject();
+        ObjectNode phases = Json.object();
         for (Phase p : Phase.values()) {
             long[] column = new long[count];
             long sum = 0;
@@ -141,16 +142,16 @@ public final class PhaseTimings {
                 sum += column[i];
             }
             Arrays.sort(column);
-            JsonObject stats = new JsonObject()
+            ObjectNode stats = Json.object()
                     .put("mean_us", count == 0 ? 0.0 : round(sum / (double) count / 1000.0))
                     .put("p50_us", micros(percentile(column, 50)))
                     .put("p95_us", micros(percentile(column, 95)))
                     .put("p99_us", micros(percentile(column, 99)))
                     .put("max_us", micros(count == 0 ? 0 : column[count - 1]))
                     .put("sum_ms", round(sum / 1e6));
-            phases.put(p.name(), stats);
+            phases.set(p.name(), stats);
         }
-        return json.put("phases", phases);
+        return json.set("phases", phases);
     }
 
     /** Nearest-rank percentile of an ascending array; 0 when empty. */

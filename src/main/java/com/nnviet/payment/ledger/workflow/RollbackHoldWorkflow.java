@@ -1,12 +1,13 @@
 package com.nnviet.payment.ledger.workflow;
 
+import com.nnviet.payment.common.Json;
 import com.nnviet.payment.common.errors.HoldNotActiveException;
 import com.nnviet.payment.ledger.Hold;
 import com.nnviet.payment.ledger.HoldRepository;
 import com.nnviet.payment.ledger.task.SettleHoldTask;
 import com.nnviet.payment.outbox.OutboxWriter;
 import com.nnviet.payment.wallet.WalletRepository;
-import io.vertx.core.json.JsonObject;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -31,7 +32,7 @@ public class RollbackHoldWorkflow {
         this.outbox = outbox;
     }
 
-    public JsonObject run(Connection conn, UUID holdId, String idemKey) throws SQLException {
+    public ObjectNode run(Connection conn, UUID holdId, String idemKey) throws SQLException {
         Hold hold = holds.findById(conn, holdId)
                 .orElseThrow(() -> new HoldNotActiveException(holdId));
         wallets.lockById(conn, hold.walletId());
@@ -40,11 +41,11 @@ public class RollbackHoldWorkflow {
         if (!won) {
             throw new HoldNotActiveException(holdId);
         }
-        outbox.write(conn, "hold.rolled_back", new JsonObject()
+        outbox.write(conn, "hold.rolled_back", Json.object()
                 .put("holdId", holdId.toString())
                 .put("walletId", hold.walletId().toString())
                 .put("amount", hold.amount()));
-        return new JsonObject()
+        return Json.object()
                 .put("holdId", holdId.toString())
                 .put("status", Hold.ROLLED_BACK);
     }

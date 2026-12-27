@@ -1,6 +1,7 @@
 package com.nnviet.payment.ledger;
 
-import io.vertx.core.json.JsonObject;
+import com.nnviet.payment.common.Json;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.UUID;
 
@@ -28,8 +29,8 @@ public record LedgerEntry(
     public static final String TRANSFER = "TRANSFER";
     public static final String HOLD_COMMIT = "HOLD_COMMIT";
 
-    public JsonObject toJson() {
-        JsonObject json = new JsonObject()
+    public ObjectNode toJson() {
+        ObjectNode json = Json.object()
                 .put("seq", seq)
                 .put("entryType", entryType)
                 .put("amount", amount)

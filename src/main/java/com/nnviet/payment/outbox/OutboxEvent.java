@@ -1,18 +1,19 @@
 package com.nnviet.payment.outbox;
 
-import io.vertx.core.json.JsonObject;
+import com.nnviet.payment.common.Json;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.UUID;
 
 /**
  * Event sent to publishers. Delivery is at-least-once, so consumers dedup by eventId.
  */
-public record OutboxEvent(UUID eventId, String eventType, JsonObject payload) {
+public record OutboxEvent(UUID eventId, String eventType, ObjectNode payload) {
 
-    public JsonObject toJson() {
-        return new JsonObject()
+    public ObjectNode toJson() {
+        return Json.object()
                 .put("eventId", eventId.toString())
                 .put("eventType", eventType)
-                .put("payload", payload);
+                .set("payload", payload);
     }
 }

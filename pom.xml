@@ -12,6 +12,7 @@
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>17</maven.compiler.release>
+    <jackson.version>3.1.9</jackson.version>
     <vertx.version>4.5.27</vertx.version>
     <logback.version>1.5.32</logback.version>
     <postgresql.version>42.7.5</postgresql.version>
@@ -29,6 +30,14 @@
         <type>pom</type>
         <scope>import</scope>
       </dependency>
+      <!-- Before the Vert.x BOM, which would pull in annotations too old for Jackson 3 -->
+      <dependency>
+        <groupId>tools.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
+        <version>${jackson.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
       <dependency>
         <groupId>io.vertx</groupId>
         <artifactId>vertx-stack-depchain</artifactId>
@@ -40,7 +49,13 @@
   </dependencyManagement>
 
   <dependencies>
-    <!-- Vert.x: HTTP server, timers and JSON (versions come from the BOM above) -->
+    <!-- JSON -->
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+
+    <!-- Vert.x: HTTP server and timers (versions come from the BOM above) -->
     <dependency>
       <groupId>io.vertx</groupId>
       <artifactId>vertx-core</artifactId>
@@ -158,6 +173,7 @@
               <includes>
                 <include>**/*TortureIT.java</include>
                 <include>**/ApiResponseIT.java</include>
+                <include>**/V1DataIT.java</include>
               </includes>
               <systemPropertyVariables>
                 <torture.jar>${project.build.directory}/${project.build.finalName}.jar</torture.jar>

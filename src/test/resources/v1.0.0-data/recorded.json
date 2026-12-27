@@ -1,0 +1,114 @@
+{
+  "recordedFrom": "v1.0.0",
+  "activeHold": "158dd95d-ccc1-4a73-959d-41f01dcae567",
+  "money": [
+    {
+      "key": "v1-deposit-1",
+      "path": "/deposits",
+      "body": "{\"walletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"amount\":100000}",
+      "status": 201,
+      "replayFromRedis": "{\"entry\":{\"seq\":1,\"entryType\":\"DEPOSIT\",\"amount\":100000,\"createdAtMs\":1798386352068,\"entryHash\":\"47deeafa6555141e777ea6435a9f8c1ce353d88e7b3631a7413a38d9769704e5\",\"creditWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"creditWalletSeq\":1,\"creditPrevHash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"idempotencyKey\":\"v1-deposit-1\"},\"balanceAfter\":100000}",
+      "replayFromPostgres": "{\"entry\":{\"seq\":1,\"amount\":100000,\"entryHash\":\"47deeafa6555141e777ea6435a9f8c1ce353d88e7b3631a7413a38d9769704e5\",\"entryType\":\"DEPOSIT\",\"createdAtMs\":1798386352068,\"creditPrevHash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"creditWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"idempotencyKey\":\"v1-deposit-1\",\"creditWalletSeq\":1},\"balanceAfter\":100000}",
+      "redisValue": "{\"h\":\"ee6fe001e35e6fdedc4b26118a485bcb6877ed6b7fb9fa178e5431b062cdb054\",\"s\":201,\"b\":{\"entry\":{\"seq\":1,\"entryType\":\"DEPOSIT\",\"amount\":100000,\"createdAtMs\":1798386352068,\"entryHash\":\"47deeafa6555141e777ea6435a9f8c1ce353d88e7b3631a7413a38d9769704e5\",\"creditWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"creditWalletSeq\":1,\"creditPrevHash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"idempotencyKey\":\"v1-deposit-1\"},\"balanceAfter\":100000}}"
+    },
+    {
+      "key": "v1-deposit-above-2^53",
+      "path": "/deposits",
+      "body": "{\"walletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"amount\":9007199254740993}",
+      "status": 201,
+      "replayFromRedis": "{\"entry\":{\"seq\":2,\"entryType\":\"DEPOSIT\",\"amount\":9007199254740993,\"createdAtMs\":1798386352149,\"entryHash\":\"e48a6c458d4ad74508a620246b0f0b4859a84a3e0fe4925fcfbb529611ad8537\",\"creditWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"creditWalletSeq\":1,\"creditPrevHash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"idempotencyKey\":\"v1-deposit-above-2^53\"},\"balanceAfter\":9007199254740993}",
+      "replayFromPostgres": "{\"entry\":{\"seq\":2,\"amount\":9007199254740993,\"entryHash\":\"e48a6c458d4ad74508a620246b0f0b4859a84a3e0fe4925fcfbb529611ad8537\",\"entryType\":\"DEPOSIT\",\"createdAtMs\":1798386352149,\"creditPrevHash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"creditWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"idempotencyKey\":\"v1-deposit-above-2^53\",\"creditWalletSeq\":1},\"balanceAfter\":9007199254740993}",
+      "redisValue": "{\"h\":\"627044ae39e61100c014fe5cd12f37ab8074b6d9d591d5eccd691282e08735d5\",\"s\":201,\"b\":{\"entry\":{\"seq\":2,\"entryType\":\"DEPOSIT\",\"amount\":9007199254740993,\"createdAtMs\":1798386352149,\"entryHash\":\"e48a6c458d4ad74508a620246b0f0b4859a84a3e0fe4925fcfbb529611ad8537\",\"creditWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"creditWalletSeq\":1,\"creditPrevHash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"idempotencyKey\":\"v1-deposit-above-2^53\"},\"balanceAfter\":9007199254740993}}"
+    },
+    {
+      "key": "v1-withdraw \"a/b\"",
+      "path": "/withdrawals",
+      "body": "{\"walletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"amount\":2500}",
+      "status": 201,
+      "replayFromRedis": "{\"entry\":{\"seq\":3,\"entryType\":\"WITHDRAWAL\",\"amount\":2500,\"createdAtMs\":1798386352177,\"entryHash\":\"4239e37c98a8e20db43ae6107b9f847faae1dc425e0f596d702681f5cf9b06dc\",\"debitWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"debitWalletSeq\":2,\"debitPrevHash\":\"47deeafa6555141e777ea6435a9f8c1ce353d88e7b3631a7413a38d9769704e5\",\"idempotencyKey\":\"v1-withdraw \\\"a/b\\\"\"},\"balanceAfter\":97500}",
+      "replayFromPostgres": "{\"entry\":{\"seq\":3,\"amount\":2500,\"entryHash\":\"4239e37c98a8e20db43ae6107b9f847faae1dc425e0f596d702681f5cf9b06dc\",\"entryType\":\"WITHDRAWAL\",\"createdAtMs\":1798386352177,\"debitPrevHash\":\"47deeafa6555141e777ea6435a9f8c1ce353d88e7b3631a7413a38d9769704e5\",\"debitWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"debitWalletSeq\":2,\"idempotencyKey\":\"v1-withdraw \\\"a/b\\\"\"},\"balanceAfter\":97500}",
+      "redisValue": "{\"h\":\"6bdad079b15e44586f92e2cc7fa4c181a7f8fea2c87891b4565460bbc3282ea7\",\"s\":201,\"b\":{\"entry\":{\"seq\":3,\"entryType\":\"WITHDRAWAL\",\"amount\":2500,\"createdAtMs\":1798386352177,\"entryHash\":\"4239e37c98a8e20db43ae6107b9f847faae1dc425e0f596d702681f5cf9b06dc\",\"debitWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"debitWalletSeq\":2,\"debitPrevHash\":\"47deeafa6555141e777ea6435a9f8c1ce353d88e7b3631a7413a38d9769704e5\",\"idempotencyKey\":\"v1-withdraw \\\"a/b\\\"\"},\"balanceAfter\":97500}}"
+    },
+    {
+      "key": "v1-transfer-1",
+      "path": "/transfers",
+      "body": "{\"fromWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"toWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"amount\":1200}",
+      "status": 201,
+      "replayFromRedis": "{\"entry\":{\"seq\":4,\"entryType\":\"TRANSFER\",\"amount\":1200,\"createdAtMs\":1798386352210,\"entryHash\":\"a27b4f2d4fb2c25a70ae5befbd1b49bf9310d66a9032228150d3fcf55339cae7\",\"debitWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"debitWalletSeq\":3,\"debitPrevHash\":\"4239e37c98a8e20db43ae6107b9f847faae1dc425e0f596d702681f5cf9b06dc\",\"creditWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"creditWalletSeq\":2,\"creditPrevHash\":\"e48a6c458d4ad74508a620246b0f0b4859a84a3e0fe4925fcfbb529611ad8537\",\"idempotencyKey\":\"v1-transfer-1\"}}",
+      "replayFromPostgres": "{\"entry\":{\"seq\":4,\"amount\":1200,\"entryHash\":\"a27b4f2d4fb2c25a70ae5befbd1b49bf9310d66a9032228150d3fcf55339cae7\",\"entryType\":\"TRANSFER\",\"createdAtMs\":1798386352210,\"debitPrevHash\":\"4239e37c98a8e20db43ae6107b9f847faae1dc425e0f596d702681f5cf9b06dc\",\"debitWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"creditPrevHash\":\"e48a6c458d4ad74508a620246b0f0b4859a84a3e0fe4925fcfbb529611ad8537\",\"creditWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"debitWalletSeq\":3,\"idempotencyKey\":\"v1-transfer-1\",\"creditWalletSeq\":2}}",
+      "redisValue": "{\"h\":\"7ab80880a1b9a85b8f4835c78bc80f50d05773d8a54e017964a1e8478a6782d3\",\"s\":201,\"b\":{\"entry\":{\"seq\":4,\"entryType\":\"TRANSFER\",\"amount\":1200,\"createdAtMs\":1798386352210,\"entryHash\":\"a27b4f2d4fb2c25a70ae5befbd1b49bf9310d66a9032228150d3fcf55339cae7\",\"debitWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"debitWalletSeq\":3,\"debitPrevHash\":\"4239e37c98a8e20db43ae6107b9f847faae1dc425e0f596d702681f5cf9b06dc\",\"creditWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"creditWalletSeq\":2,\"creditPrevHash\":\"e48a6c458d4ad74508a620246b0f0b4859a84a3e0fe4925fcfbb529611ad8537\",\"idempotencyKey\":\"v1-transfer-1\"}}}"
+    },
+    {
+      "key": "v1-transfer-2",
+      "path": "/transfers",
+      "body": "{\"fromWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"toWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"amount\":5000000000}",
+      "status": 201,
+      "replayFromRedis": "{\"entry\":{\"seq\":5,\"entryType\":\"TRANSFER\",\"amount\":5000000000,\"createdAtMs\":1798386352237,\"entryHash\":\"43baf5b1430e6f75536fd4ee53c3cabe7c70de56ba39b4d605b0e63e1a7fd9b1\",\"debitWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"debitWalletSeq\":3,\"debitPrevHash\":\"a27b4f2d4fb2c25a70ae5befbd1b49bf9310d66a9032228150d3fcf55339cae7\",\"creditWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"creditWalletSeq\":4,\"creditPrevHash\":\"a27b4f2d4fb2c25a70ae5befbd1b49bf9310d66a9032228150d3fcf55339cae7\",\"idempotencyKey\":\"v1-transfer-2\"}}",
+      "replayFromPostgres": "{\"entry\":{\"seq\":5,\"amount\":5000000000,\"entryHash\":\"43baf5b1430e6f75536fd4ee53c3cabe7c70de56ba39b4d605b0e63e1a7fd9b1\",\"entryType\":\"TRANSFER\",\"createdAtMs\":1798386352237,\"debitPrevHash\":\"a27b4f2d4fb2c25a70ae5befbd1b49bf9310d66a9032228150d3fcf55339cae7\",\"debitWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"creditPrevHash\":\"a27b4f2d4fb2c25a70ae5befbd1b49bf9310d66a9032228150d3fcf55339cae7\",\"creditWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"debitWalletSeq\":3,\"idempotencyKey\":\"v1-transfer-2\",\"creditWalletSeq\":4}}",
+      "redisValue": "{\"h\":\"0dcddc68e4e351bfbed00c653dec42a179d1d96b038acfb4e6b2ee5dae7cdde8\",\"s\":201,\"b\":{\"entry\":{\"seq\":5,\"entryType\":\"TRANSFER\",\"amount\":5000000000,\"createdAtMs\":1798386352237,\"entryHash\":\"43baf5b1430e6f75536fd4ee53c3cabe7c70de56ba39b4d605b0e63e1a7fd9b1\",\"debitWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"debitWalletSeq\":3,\"debitPrevHash\":\"a27b4f2d4fb2c25a70ae5befbd1b49bf9310d66a9032228150d3fcf55339cae7\",\"creditWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"creditWalletSeq\":4,\"creditPrevHash\":\"a27b4f2d4fb2c25a70ae5befbd1b49bf9310d66a9032228150d3fcf55339cae7\",\"idempotencyKey\":\"v1-transfer-2\"}}}"
+    },
+    {
+      "key": "v1-hold-committed",
+      "path": "/holds",
+      "body": "{\"walletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"amount\":3000,\"ttlSeconds\":600}",
+      "status": 201,
+      "replayFromRedis": "{\"hold\":{\"id\":\"ff00f5e1-401d-4dbd-8636-67e9941fa61a\",\"walletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"amount\":3000,\"status\":\"ACTIVE\",\"expiresAt\":\"2026-12-27T15:55:52.271741Z\"}}",
+      "replayFromPostgres": "{\"hold\":{\"id\":\"ff00f5e1-401d-4dbd-8636-67e9941fa61a\",\"amount\":3000,\"status\":\"ACTIVE\",\"walletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"expiresAt\":\"2026-12-27T15:55:52.271741Z\"}}",
+      "redisValue": "{\"h\":\"005e50209a5866327b8357e2231c171874ee9fb33325d41779f064d0e9b6bfd9\",\"s\":201,\"b\":{\"hold\":{\"id\":\"ff00f5e1-401d-4dbd-8636-67e9941fa61a\",\"walletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"amount\":3000,\"status\":\"ACTIVE\",\"expiresAt\":\"2026-12-27T15:55:52.271741Z\"}}}"
+    },
+    {
+      "key": "v1-hold-rolled-back",
+      "path": "/holds",
+      "body": "{\"walletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"amount\":400,\"ttlSeconds\":600}",
+      "status": 201,
+      "replayFromRedis": "{\"hold\":{\"id\":\"5f9a0749-a434-4948-912a-9fcc6cadd87c\",\"walletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"amount\":400,\"status\":\"ACTIVE\",\"expiresAt\":\"2026-12-27T15:55:52.315254Z\"}}",
+      "replayFromPostgres": "{\"hold\":{\"id\":\"5f9a0749-a434-4948-912a-9fcc6cadd87c\",\"amount\":400,\"status\":\"ACTIVE\",\"walletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"expiresAt\":\"2026-12-27T15:55:52.315254Z\"}}",
+      "redisValue": "{\"h\":\"658a4c3b0bf950d2a7d46590ab985301d4cd7886bc06f6efaa22db1795f37e2c\",\"s\":201,\"b\":{\"hold\":{\"id\":\"5f9a0749-a434-4948-912a-9fcc6cadd87c\",\"walletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"amount\":400,\"status\":\"ACTIVE\",\"expiresAt\":\"2026-12-27T15:55:52.315254Z\"}}}"
+    },
+    {
+      "key": "v1-hold-active",
+      "path": "/holds",
+      "body": "{\"walletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"amount\":700,\"ttlSeconds\":1}",
+      "status": 201,
+      "replayFromRedis": "{\"hold\":{\"id\":\"158dd95d-ccc1-4a73-959d-41f01dcae567\",\"walletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"amount\":700,\"status\":\"ACTIVE\",\"expiresAt\":\"2026-12-27T15:45:53.328461Z\"}}",
+      "replayFromPostgres": "{\"hold\":{\"id\":\"158dd95d-ccc1-4a73-959d-41f01dcae567\",\"amount\":700,\"status\":\"ACTIVE\",\"walletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"expiresAt\":\"2026-12-27T15:45:53.328461Z\"}}",
+      "redisValue": "{\"h\":\"f15880d2bbdf062ea9d3d537c636b6f2572f351e9a2a0b666bd8f13f3a38e9d8\",\"s\":201,\"b\":{\"hold\":{\"id\":\"158dd95d-ccc1-4a73-959d-41f01dcae567\",\"walletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"amount\":700,\"status\":\"ACTIVE\",\"expiresAt\":\"2026-12-27T15:45:53.328461Z\"}}}"
+    },
+    {
+      "key": "v1-commit",
+      "path": "/holds/ff00f5e1-401d-4dbd-8636-67e9941fa61a/commit",
+      "body": "{\"destinationWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\"}",
+      "status": 200,
+      "replayFromRedis": "{\"entry\":{\"seq\":6,\"entryType\":\"HOLD_COMMIT\",\"amount\":3000,\"createdAtMs\":1798386352368,\"entryHash\":\"0bbb20fc6815effca3326ad1458f16e516cc17d4f100d5a7bf46c5e17e72fa2d\",\"debitWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"debitWalletSeq\":5,\"debitPrevHash\":\"43baf5b1430e6f75536fd4ee53c3cabe7c70de56ba39b4d605b0e63e1a7fd9b1\",\"creditWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"creditWalletSeq\":4,\"creditPrevHash\":\"43baf5b1430e6f75536fd4ee53c3cabe7c70de56ba39b4d605b0e63e1a7fd9b1\",\"holdId\":\"ff00f5e1-401d-4dbd-8636-67e9941fa61a\",\"idempotencyKey\":\"v1-commit\"},\"holdId\":\"ff00f5e1-401d-4dbd-8636-67e9941fa61a\"}",
+      "replayFromPostgres": "{\"entry\":{\"seq\":6,\"amount\":3000,\"holdId\":\"ff00f5e1-401d-4dbd-8636-67e9941fa61a\",\"entryHash\":\"0bbb20fc6815effca3326ad1458f16e516cc17d4f100d5a7bf46c5e17e72fa2d\",\"entryType\":\"HOLD_COMMIT\",\"createdAtMs\":1798386352368,\"debitPrevHash\":\"43baf5b1430e6f75536fd4ee53c3cabe7c70de56ba39b4d605b0e63e1a7fd9b1\",\"debitWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"creditPrevHash\":\"43baf5b1430e6f75536fd4ee53c3cabe7c70de56ba39b4d605b0e63e1a7fd9b1\",\"creditWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"debitWalletSeq\":5,\"idempotencyKey\":\"v1-commit\",\"creditWalletSeq\":4},\"holdId\":\"ff00f5e1-401d-4dbd-8636-67e9941fa61a\"}",
+      "redisValue": "{\"h\":\"f1ee2979610f50ee6e79a23b348d1bd9ff2cf450a1454508b3d26d12a5e834f4\",\"s\":200,\"b\":{\"entry\":{\"seq\":6,\"entryType\":\"HOLD_COMMIT\",\"amount\":3000,\"createdAtMs\":1798386352368,\"entryHash\":\"0bbb20fc6815effca3326ad1458f16e516cc17d4f100d5a7bf46c5e17e72fa2d\",\"debitWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"debitWalletSeq\":5,\"debitPrevHash\":\"43baf5b1430e6f75536fd4ee53c3cabe7c70de56ba39b4d605b0e63e1a7fd9b1\",\"creditWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"creditWalletSeq\":4,\"creditPrevHash\":\"43baf5b1430e6f75536fd4ee53c3cabe7c70de56ba39b4d605b0e63e1a7fd9b1\",\"holdId\":\"ff00f5e1-401d-4dbd-8636-67e9941fa61a\",\"idempotencyKey\":\"v1-commit\"},\"holdId\":\"ff00f5e1-401d-4dbd-8636-67e9941fa61a\"}}"
+    },
+    {
+      "key": "v1-rollback",
+      "path": "/holds/5f9a0749-a434-4948-912a-9fcc6cadd87c/rollback",
+      "body": null,
+      "status": 200,
+      "replayFromRedis": "{\"holdId\":\"5f9a0749-a434-4948-912a-9fcc6cadd87c\",\"status\":\"ROLLED_BACK\"}",
+      "replayFromPostgres": "{\"holdId\":\"5f9a0749-a434-4948-912a-9fcc6cadd87c\",\"status\":\"ROLLED_BACK\"}",
+      "redisValue": "{\"h\":\"630374ecef14ee381f6da33e9590f4d660b63c9ec86afe9c232a2812ccd845c0\",\"s\":200,\"b\":{\"holdId\":\"5f9a0749-a434-4948-912a-9fcc6cadd87c\",\"status\":\"ROLLED_BACK\"}}"
+    }
+  ],
+  "reads": [
+    {
+      "path": "/wallets/37e71e68-0811-4e4b-ba37-277deab0bf41",
+      "response": "{\"id\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"ownerName\":\"Bảo \\\"A/B\\\" Đặng 😀\",\"balance\":5000093300,\"heldAmount\":700,\"available\":5000092600}"
+    },
+    {
+      "path": "/wallets/1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915",
+      "response": "{\"id\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"ownerName\":\"bob\",\"balance\":9007194254745193,\"heldAmount\":0,\"available\":9007194254745193}"
+    },
+    {
+      "path": "/ledger/entries",
+      "response": "{\"entries\":[{\"seq\":6,\"entryType\":\"HOLD_COMMIT\",\"amount\":3000,\"createdAtMs\":1798386352368,\"entryHash\":\"0bbb20fc6815effca3326ad1458f16e516cc17d4f100d5a7bf46c5e17e72fa2d\",\"debitWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"debitWalletSeq\":5,\"debitPrevHash\":\"43baf5b1430e6f75536fd4ee53c3cabe7c70de56ba39b4d605b0e63e1a7fd9b1\",\"creditWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"creditWalletSeq\":4,\"creditPrevHash\":\"43baf5b1430e6f75536fd4ee53c3cabe7c70de56ba39b4d605b0e63e1a7fd9b1\",\"holdId\":\"ff00f5e1-401d-4dbd-8636-67e9941fa61a\",\"idempotencyKey\":\"v1-commit\"},{\"seq\":5,\"entryType\":\"TRANSFER\",\"amount\":5000000000,\"createdAtMs\":1798386352237,\"entryHash\":\"43baf5b1430e6f75536fd4ee53c3cabe7c70de56ba39b4d605b0e63e1a7fd9b1\",\"debitWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"debitWalletSeq\":3,\"debitPrevHash\":\"a27b4f2d4fb2c25a70ae5befbd1b49bf9310d66a9032228150d3fcf55339cae7\",\"creditWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"creditWalletSeq\":4,\"creditPrevHash\":\"a27b4f2d4fb2c25a70ae5befbd1b49bf9310d66a9032228150d3fcf55339cae7\",\"idempotencyKey\":\"v1-transfer-2\"},{\"seq\":4,\"entryType\":\"TRANSFER\",\"amount\":1200,\"createdAtMs\":1798386352210,\"entryHash\":\"a27b4f2d4fb2c25a70ae5befbd1b49bf9310d66a9032228150d3fcf55339cae7\",\"debitWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"debitWalletSeq\":3,\"debitPrevHash\":\"4239e37c98a8e20db43ae6107b9f847faae1dc425e0f596d702681f5cf9b06dc\",\"creditWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"creditWalletSeq\":2,\"creditPrevHash\":\"e48a6c458d4ad74508a620246b0f0b4859a84a3e0fe4925fcfbb529611ad8537\",\"idempotencyKey\":\"v1-transfer-1\"},{\"seq\":3,\"entryType\":\"WITHDRAWAL\",\"amount\":2500,\"createdAtMs\":1798386352177,\"entryHash\":\"4239e37c98a8e20db43ae6107b9f847faae1dc425e0f596d702681f5cf9b06dc\",\"debitWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"debitWalletSeq\":2,\"debitPrevHash\":\"47deeafa6555141e777ea6435a9f8c1ce353d88e7b3631a7413a38d9769704e5\",\"idempotencyKey\":\"v1-withdraw \\\"a/b\\\"\"},{\"seq\":2,\"entryType\":\"DEPOSIT\",\"amount\":9007199254740993,\"createdAtMs\":1798386352149,\"entryHash\":\"e48a6c458d4ad74508a620246b0f0b4859a84a3e0fe4925fcfbb529611ad8537\",\"creditWalletId\":\"1f4cad7f-1ee2-456a-a6ee-bac8b1a7c915\",\"creditWalletSeq\":1,\"creditPrevHash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"idempotencyKey\":\"v1-deposit-above-2^53\"},{\"seq\":1,\"entryType\":\"DEPOSIT\",\"amount\":100000,\"createdAtMs\":1798386352068,\"entryHash\":\"47deeafa6555141e777ea6435a9f8c1ce353d88e7b3631a7413a38d9769704e5\",\"creditWalletId\":\"37e71e68-0811-4e4b-ba37-277deab0bf41\",\"creditWalletSeq\":1,\"creditPrevHash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"idempotencyKey\":\"v1-deposit-1\"}]}"
+    },
+    {
+      "path": "/ledger/verify",
+      "response": "{\"valid\":true,\"checkedCount\":6,\"walletsChecked\":3}"
+    }
+  ]
+}

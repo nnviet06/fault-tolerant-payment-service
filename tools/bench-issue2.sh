@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Benchmark runner. One call = one run; raw output goes to docs/benchmarks/issue-2/raw/<label>.txt.
+# Benchmark runner. One call = one run; raw output goes to <RAW_DIR>/<label>.txt
+# (RAW_DIR default: docs/benchmarks/issue-2/raw). bench-compare.sh uses it to compare two jars.
 #
 # Prereqs: docker compose up -d; mvn -q package -DskipTests;
 #          javac -d target/bench tools/LoadDriver.java
@@ -10,11 +11,11 @@
 #   tools/bench-issue2.sh reset              # end of session: empty stores, drop E5 sequence, verify
 #
 # Each app run empties Postgres and Redis, starts the jar, runs one LoadDriver level
-# (10 s warmup, MEASURE_SEC default 60 s), records synchronous_commit, stops the service.
+# (WARMUP_SEC default 10 s, MEASURE_SEC default 60 s), records synchronous_commit, stops the service.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-RAW="$ROOT/docs/benchmarks/issue-2/raw"
+RAW="${RAW_DIR:-$ROOT/docs/benchmarks/issue-2/raw}"
 # JAR / JAR_REV: run a jar built from another commit; JAR_REV names that commit in the raw file.
 # Without JAR, the one service jar in target/ is used, whatever its version.
 if [ -z "${JAR:-}" ]; then
@@ -30,6 +31,7 @@ else
 fi
 LOGDIR="$ROOT/target/bench-logs"
 MEASURE_SEC="${MEASURE_SEC:-60}"
+WARMUP_SEC="${WARMUP_SEC:-10}"
 # sampler runs for the window minus a margin for `docker compose exec` startup,
 # so every sample falls inside the measured window
 SAMPLER_SEC=$(( MEASURE_SEC > 5 ? MEASURE_SEC - 3 : MEASURE_SEC - 1 ))
@@ -99,7 +101,7 @@ run_app() {
     local pre; pre="$(show_sync)"
     start_service "$timings" "$LOGDIR/$label.service.log"
 
-    java -cp "$ROOT/target/bench" LoadDriver http://localhost:8080 "$clients" 10 "$MEASURE_SEC" 0 "$wallets" "$timings" > "$drv" 2>&1 &
+    java -cp "$ROOT/target/bench" LoadDriver http://localhost:8080 "$clients" "$WARMUP_SEC" "$MEASURE_SEC" 0 "$wallets" "$timings" > "$drv" 2>&1 &
     local drv_pid=$!
     : > "$smp"
     wait_for_line MEASURE_START "$drv" "$drv_pid"
@@ -183,5 +185,5 @@ case "${1:-}" in
              "e5 sequence=$(psql_db -At -c "SELECT coalesce(to_regclass('ledger_seq_e5')::text, 'dropped')")" \
              "redis keys=$(docker compose -f "$ROOT/docker-compose.yml" exec -T redis redis-cli DBSIZE)" \
              "synchronous_commit=$(show_sync)" ;;
-    *) sed -n '2,17p' "$0"; exit 2 ;;
+    *) sed -n '2,14p' "$0"; exit 2 ;;
 esac

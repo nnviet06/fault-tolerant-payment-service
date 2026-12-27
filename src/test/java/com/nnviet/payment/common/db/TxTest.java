@@ -15,6 +15,7 @@ import java.sql.ResultSet;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -68,6 +69,35 @@ class TxTest {
                 }));
         assertEquals(false, walletExists(id),
                 "the insert must have rolled back with the failure");
+    }
+
+    @Test
+    void rollsBackWholeTransactionOnError() {
+        UUID id = UUID.randomUUID();
+        assertThrows(StackOverflowError.class, () ->
+                tx.inTx(conn -> {
+                    insertWallet(conn, id);
+                    throw new StackOverflowError("boom after the insert");
+                }));
+        assertEquals(false, walletExists(id), "an Error must roll back like an exception");
+    }
+
+    @Test
+    void reportsTheFirstFailureWhenTheConnectionIsLost() {
+        IllegalStateException first = new IllegalStateException("the real problem");
+        assertSame(first, assertThrows(Exception.class, () ->
+                tx.inTx(conn -> {
+                    conn.abort(Runnable::run);
+                    throw first;
+                })));
+    }
+
+    @Test
+    void returnsConnectionsReadyForTheNextUse() throws Exception {
+        tx.inTx(conn -> null);
+        try (Connection conn = dataSource.getConnection()) {
+            assertTrue(conn.getAutoCommit());
+        }
     }
 
     private static void insertWallet(Connection conn, UUID id) throws Exception {

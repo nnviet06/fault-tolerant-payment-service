@@ -3,7 +3,8 @@ package com.nnviet.payment;
 import com.nnviet.payment.config.AppConfig;
 import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.testsupport.TestDb;
-import io.vertx.mutiny.core.Vertx;
+import io.vertx.core.Future;
+import io.vertx.core.Vertx;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,18 +16,20 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.sql.Connection;
 import java.sql.Statement;
-import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Stops the whole service while a deposit waits for a wallet row that the test has locked. */
-class MainVerticleStopTest {
+/** Start and stop of the whole service; a deposit is kept running by locking its wallet row. */
+class MainVerticleTest {
 
     private static final int PORT = 8196;
     private static final HttpClient HTTP = HttpClient.newHttpClient();
@@ -46,7 +49,18 @@ class MainVerticleStopTest {
         if (locker != null) {
             locker.close();
         }
-        vertx.close().await().atMost(Duration.ofSeconds(20));
+        await(vertx.close(), 20);
+    }
+
+    @Test
+    void aTimerThatCannotStartFailsTheStart() {
+        AppConfig config = AppConfig.from(Map.of("HTTP_PORT", String.valueOf(PORT),
+                "DB_POOL_SIZE", "1", "RELAY_INTERVAL_MS", "0"));
+
+        ExecutionException failure = assertThrows(ExecutionException.class,
+                () -> await(vertx.deployVerticle(new MainVerticle(config)), 30));
+
+        assertInstanceOf(IllegalArgumentException.class, failure.getCause());
     }
 
     @Test
@@ -54,20 +68,20 @@ class MainVerticleStopTest {
         start(20_000);
         CompletableFuture<HttpResponse<String>> deposit = depositOnALockedWallet();
 
-        CompletableFuture<Void> stopped = vertx.close().subscribeAsCompletionStage();
+        Future<Void> stopped = vertx.close();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         int status;
         do {
             assertTrue(System.nanoTime() < deadline, "new requests must be refused");
             status = send("GET", "/health", null).get(5, TimeUnit.SECONDS).statusCode();
         } while (status != 503);
-        assertFalse(stopped.isDone(), "must wait for the running deposit");
+        assertFalse(stopped.isComplete(), "must wait for the running deposit");
         assertFalse(deposit.isDone());
 
         locker.rollback();
 
         assertEquals(201, deposit.get(5, TimeUnit.SECONDS).statusCode());
-        stopped.get(10, TimeUnit.SECONDS);
+        await(stopped, 10);
         assertEquals(1, TestDb.queryLong("SELECT count(*) FROM wallets WHERE balance = 500"));
     }
 
@@ -76,7 +90,7 @@ class MainVerticleStopTest {
         start(300);
         CompletableFuture<HttpResponse<String>> deposit = depositOnALockedWallet();
 
-        vertx.close().await().atMost(Duration.ofSeconds(10));
+        await(vertx.close(), 10);
         locker.rollback();
         // however it ended, its transaction is over before the tables are checked
         deposit.handle((response, failure) -> null).get(10, TimeUnit.SECONDS);
@@ -88,10 +102,14 @@ class MainVerticleStopTest {
         assertEquals(1, TestDb.queryLong("SELECT count(*) FROM wallets WHERE balance = 0"));
     }
 
-    private void start(int shutdownTimeoutMs) {
+    private void start(int shutdownTimeoutMs) throws Exception {
         AppConfig config = AppConfig.from(Map.of("HTTP_PORT", String.valueOf(PORT),
                 "SHUTDOWN_TIMEOUT_MS", String.valueOf(shutdownTimeoutMs)));
-        vertx.deployVerticle(new MainVerticle(config)).await().atMost(Duration.ofSeconds(30));
+        await(vertx.deployVerticle(new MainVerticle(config)), 30);
+    }
+
+    private static void await(Future<?> future, int seconds) throws Exception {
+        future.toCompletionStage().toCompletableFuture().get(seconds, TimeUnit.SECONDS);
     }
 
     private CompletableFuture<HttpResponse<String>> depositOnALockedWallet() throws Exception {

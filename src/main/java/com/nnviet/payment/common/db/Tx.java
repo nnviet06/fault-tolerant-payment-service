@@ -25,7 +25,7 @@ public class Tx {
     }
 
     /**
-     * Runs the block, then commits; an exception from it rolls everything back and is rethrown.
+     * Runs the block, then commits; anything it throws rolls everything back and is rethrown.
      * Blocks the calling thread, so never call it on the event loop.
      */
     public <T> T inTx(TxBlock<T> block) throws Exception {
@@ -42,12 +42,12 @@ public class Tx {
                     timings.mark(Mark.COMMIT_END);
                     timings.recordIfComplete();
                     return result;
-                } catch (Exception e) {
+                } catch (Throwable e) {
                     rollbackQuietly(conn);
                     throw e;
-                } finally {
-                    conn.setAutoCommit(true);
                 }
+                // no setAutoCommit(true) here: with work left open it would commit it;
+                // the pool resets the connection, rolling back first
             }
         } finally {
             timings.clear();

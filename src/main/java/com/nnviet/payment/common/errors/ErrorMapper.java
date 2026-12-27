@@ -1,7 +1,7 @@
 package com.nnviet.payment.common.errors;
 
 import io.vertx.core.json.JsonObject;
-import io.vertx.mutiny.ext.web.RoutingContext;
+import io.vertx.ext.web.RoutingContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,6 +49,6 @@ public final class ErrorMapper {
         ctx.response()
                 .setStatusCode(status)
                 .putHeader("content-type", "application/json")
-                .endAndForget(body.encode());
+                .end(body.encode());
     }
 }

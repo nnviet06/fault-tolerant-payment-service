@@ -37,12 +37,13 @@ import com.nnviet.payment.wallet.WalletHandler;
 import com.nnviet.payment.wallet.WalletRepository;
 import com.nnviet.payment.wallet.WalletService;
 import com.zaxxer.hikari.HikariDataSource;
-import io.smallrye.mutiny.Uni;
-import io.smallrye.mutiny.vertx.core.AbstractVerticle;
+import io.vertx.core.AbstractVerticle;
+import io.vertx.core.Future;
+import io.vertx.core.Promise;
 import io.vertx.core.json.JsonObject;
-import io.vertx.mutiny.ext.web.Router;
-import io.vertx.mutiny.ext.web.RoutingContext;
-import io.vertx.mutiny.ext.web.handler.BodyHandler;
+import io.vertx.ext.web.Router;
+import io.vertx.ext.web.RoutingContext;
+import io.vertx.ext.web.handler.BodyHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -73,19 +74,19 @@ public class MainVerticle extends AbstractVerticle {
     }
 
     @Override
-    public Uni<Void> asyncStart() {
+    public void start(Promise<Void> started) {
         // blocking JDBC: keep it off the event loop
-        return vertx.executeBlocking(() -> {
+        vertx.executeBlocking(() -> {
             HikariDataSource ds = DataSources.createPool(config);
             DataSources.applySchema(ds);
             return ds;
-        }, false).chain(ds -> {
+        }, false).compose(ds -> {
             this.dataSource = ds;
             return startService(ds);
-        });
+        }).onComplete(started);
     }
 
-    private Uni<Void> startService(HikariDataSource ds) {
+    private Future<Void> startService(HikariDataSource ds) {
         Tx tx = new Tx(ds);
 
         WalletRepository walletRepo = new WalletRepository();
@@ -116,7 +117,7 @@ public class MainVerticle extends AbstractVerticle {
                 config.sweepBatchSize());
 
         IdempotencyCache cache = new IdempotencyCache(
-                DataSources.createRedis(vertx.getDelegate(), config), config.idemCacheTtlSeconds());
+                DataSources.createRedis(vertx, config), config.idemCacheTtlSeconds());
         IdempotencyService idempotency = new IdempotencyService(tx, idemRepo, cache);
 
         EventPublisher publisher = createPublisher();
@@ -142,17 +143,18 @@ public class MainVerticle extends AbstractVerticle {
         registerBenchRoutes(router);
 
         return vertx.createHttpServer()
-                .requestHandler(router::handle)
+                .requestHandler(router)
                 .listen(config.httpPort())
-                .invoke(server -> {
+                // map, not onSuccess: a timer that cannot start must fail the start
+                .map(server -> {
                     every(config.relayIntervalMs(), relayThread, relay::tick);
                     every(config.sweepIntervalMs(), sweeperThread, expireHolds::tick);
                     log.info("payment service listening on port {}, relay every {} ms, "
                                     + "hold sweep every {} ms (batch {})", config.httpPort(),
                             config.relayIntervalMs(), config.sweepIntervalMs(),
                             config.sweepBatchSize());
-                })
-                .replaceWithVoid();
+                    return null;
+                });
     }
 
     /** Hands the tick to its thread; it is skipped while the previous one still runs. */
@@ -212,12 +214,12 @@ public class MainVerticle extends AbstractVerticle {
     }
 
     @Override
-    public Uni<Void> asyncStop() {
+    public void stop(Promise<Void> stopped) {
         // waits for running work, so keep it off the event loop, which still sends the responses
-        return vertx.executeBlocking(() -> {
+        vertx.<Void>executeBlocking(() -> {
             stopInOrder();
             return null;
-        }, false).replaceWithVoid();
+        }, false).onComplete(stopped);
     }
 
     /** No new work, then wait for running work up to the timeout, then close what it uses. */

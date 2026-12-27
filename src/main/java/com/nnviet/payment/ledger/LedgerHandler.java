@@ -14,8 +14,8 @@ import com.nnviet.payment.ledger.workflow.TransferWorkflow;
 import com.nnviet.payment.ledger.workflow.WithdrawWorkflow;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
-import io.vertx.mutiny.ext.web.Router;
-import io.vertx.mutiny.ext.web.RoutingContext;
+import io.vertx.ext.web.Router;
+import io.vertx.ext.web.RoutingContext;
 
 import java.util.List;
 import java.util.UUID;
@@ -185,6 +185,6 @@ public class LedgerHandler {
                 .setStatusCode(outcome.status())
                 .putHeader("content-type", "application/json")
                 .putHeader("X-Idempotent-Replay", String.valueOf(outcome.replayed()))
-                .endAndForget(outcome.body().encode());
+                .end(outcome.body().encode());
     }
 }

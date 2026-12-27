@@ -1,9 +1,9 @@
 package com.nnviet.payment.torture.scenarios;
 
+import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.torture.ServiceProcess;
 import com.nnviet.payment.torture.TortureHarness;
 import com.nnviet.payment.torture.TortureReport;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -42,13 +42,13 @@ class HoldExpiryRaceTortureIT {
             List<String> holdIds = new ArrayList<>();
             for (int i = 0; i < HOLDS; i++) {
                 TortureHarness.HttpResult r = TortureHarness.post(PORT, "/holds",
-                        new JsonObject().put("walletId", source)
+                        Json.object().put("walletId", source)
                                 .put("amount", HOLD_AMOUNT).put("ttlSeconds", 2),
                         "race-hold-" + i);
                 if (r.status() != 201) {
                     throw new IllegalStateException("hold creation failed: " + r.body());
                 }
-                holdIds.add(r.json().getJsonObject("hold").getString("id"));
+                holdIds.add(Json.text(Json.object(r.json(), "hold"), "id"));
             }
 
             // spread commits across the 2s expiry boundary, so both sides win some races
@@ -58,7 +58,7 @@ class HoldExpiryRaceTortureIT {
             List<Integer> statuses = TortureHarness.runConcurrently(HOLDS, i -> () -> {
                 Thread.sleep(i * 25L);
                 return TortureHarness.post(PORT, "/holds/" + holdIds.get(i) + "/commit",
-                        new JsonObject().put("destinationWalletId", destination),
+                        Json.object().put("destinationWalletId", destination),
                         "race-commit-" + i).status();
             });
 

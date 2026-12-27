@@ -1,5 +1,6 @@
 package com.nnviet.payment.torture.scenarios;
 
+import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.torture.ServiceProcess;
 import com.nnviet.payment.torture.TortureHarness;
 import com.nnviet.payment.torture.TortureReport;
@@ -31,8 +32,8 @@ class RedisBlackoutTortureIT {
                 Map.of("REDIS_PORT", "1"))) {
             service.awaitHealthy(Duration.ofSeconds(30));
 
-            String redisStatus = TortureHarness.get(PORT, "/health").json()
-                    .getString("redis");
+            String redisStatus = Json.text(
+                    TortureHarness.get(PORT, "/health").json(), "redis");
             metrics.put("health.redis (must be DOWN)", redisStatus);
             check(failures, "DOWN".equals(redisStatus),
                     "blackout not in effect - health reports redis=" + redisStatus);

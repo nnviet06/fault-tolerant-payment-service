@@ -1,10 +1,12 @@
 package com.nnviet.payment.http;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.testsupport.TestDb;
 import com.nnviet.payment.torture.ServiceProcess;
 import com.nnviet.payment.torture.TortureHarness;
-import io.vertx.core.json.JsonArray;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
@@ -43,7 +45,7 @@ class ApiResponseIT {
             .connectTimeout(Duration.ofSeconds(5)).build();
 
     private final ResponseNormalizer normalizer = new ResponseNormalizer();
-    private final JsonArray actual = new JsonArray();
+    private final ArrayNode actual = Json.array();
     private String alice;
     private String bob;
 
@@ -191,14 +193,14 @@ class ApiResponseIT {
 
     private String createWallet(String name, String idName, String ownerName) throws Exception {
         String body = send(name, "POST", "/wallets", null, JSON,
-                new JsonObject().put("ownerName", ownerName).encode(), "id", idName);
-        return new JsonObject(body).getString("id");
+                Json.object().put("ownerName", ownerName).toString(), "id", idName);
+        return Json.text(Json.parse(body), "id");
     }
 
     private String createHold(String name, String key, long amount) throws Exception {
         String body = send(name, "POST", "/holds", key, JSON,
                 hold(alice, String.valueOf(amount), "600"), "hold", key);
-        return new JsonObject(body).getJsonObject("hold").getString("id");
+        return Json.text(Json.object(Json.parse(body), "hold"), "id");
     }
 
     private static String amountTo(String walletId, String amount) {
@@ -254,35 +256,34 @@ class ApiResponseIT {
         if (idField != null) {
             normalizer.name(createdId(response.body(), idField), idName);
         }
-        actual.add(new JsonObject()
+        actual.add(Json.object()
                 .put("case", name)
                 .put("request", method + " " + normalizer.text(path))
                 .put("status", response.statusCode())
                 .put("contentType", response.headers().firstValue("Content-Type").orElse(null))
                 .put("replay", response.headers().firstValue("X-Idempotent-Replay").orElse(null))
-                .put("body", normalizer.body(response.body())));
+                .set("body", normalizer.body(response.body())));
         return response.body();
     }
 
     private static String createdId(String body, String idField) {
-        JsonObject json = new JsonObject(body);
-        return "id".equals(idField)
-                ? json.getString("id") : json.getJsonObject(idField).getString("id");
+        ObjectNode json = Json.parse(body);
+        return Json.text("id".equals(idField) ? json : Json.object(json, idField), "id");
     }
 
     // ---------- comparing ----------
 
-    private static JsonArray readRecorded() throws Exception {
+    private static ArrayNode readRecorded() throws Exception {
         try (InputStream in = ApiResponseIT.class.getResourceAsStream(RECORDED)) {
             assertNotNull(in, RECORDED + " is missing; responses received are in " + actualFile());
-            return new JsonObject(new String(in.readAllBytes(), StandardCharsets.UTF_8))
-                    .getJsonArray("responses");
+            return Json.array(Json.parse(
+                    new String(in.readAllBytes(), StandardCharsets.UTF_8)), "responses");
         }
     }
 
     private void writeActual() throws Exception {
         Files.createDirectories(actualFile().getParent());
-        Files.writeString(actualFile(), new JsonObject().put("responses", actual).encodePrettily());
+        Files.writeString(actualFile(), Json.object().set("responses", actual).toPrettyString());
     }
 
     // absolute path from the pom; relative fallback for IDE runs
@@ -291,7 +292,7 @@ class ApiResponseIT {
                 "target/api-responses-actual.json"));
     }
 
-    private static List<String> compare(JsonArray expected, JsonArray actual) {
+    private static List<String> compare(ArrayNode expected, ArrayNode actual) {
         Map<String, String> want = byCase(expected);
         Map<String, String> got = byCase(actual);
         List<String> differences = new ArrayList<>();
@@ -309,13 +310,12 @@ class ApiResponseIT {
         return differences;
     }
 
-    private static Map<String, String> byCase(JsonArray responses) {
+    private static Map<String, String> byCase(ArrayNode responses) {
         Map<String, String> byCase = new TreeMap<>();
-        for (Object item : responses) {
-            JsonObject response = (JsonObject) item;
-            String previous = byCase.put(response.getString("case"),
+        for (JsonNode response : responses) {
+            String previous = byCase.put(Json.text(response, "case"),
                     ResponseNormalizer.canonical(response));
-            assertTrue(previous == null, "case used twice: " + response.getString("case"));
+            assertTrue(previous == null, "case used twice: " + Json.text(response, "case"));
         }
         return byCase;
     }

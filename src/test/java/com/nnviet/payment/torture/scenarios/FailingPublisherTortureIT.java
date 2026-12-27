@@ -1,9 +1,9 @@
 package com.nnviet.payment.torture.scenarios;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nnviet.payment.torture.ServiceProcess;
 import com.nnviet.payment.torture.TortureHarness;
 import com.nnviet.payment.torture.TortureReport;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -49,7 +49,7 @@ class FailingPublisherTortureIT {
             boolean published = TortureHarness.awaitTrue(Duration.ofSeconds(15),
                     () -> TortureHarness.queryLong(
                             "SELECT count(*) FROM outbox WHERE published_at IS NULL") == 0);
-            List<JsonObject> events = TortureHarness.readSink(sink);
+            List<ObjectNode> events = TortureHarness.readSink(sink);
             long attempts = TortureHarness.queryLong(
                     "SELECT attempts FROM outbox ORDER BY id LIMIT 1");
             metrics.put("event published after the failures", String.valueOf(published));

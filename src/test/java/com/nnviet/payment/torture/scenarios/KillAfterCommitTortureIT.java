@@ -1,9 +1,10 @@
 package com.nnviet.payment.torture.scenarios;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.torture.ServiceProcess;
 import com.nnviet.payment.torture.TortureHarness;
 import com.nnviet.payment.torture.TortureReport;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -86,9 +87,9 @@ class KillAfterCommitTortureIT {
                         () -> !TortureHarness.readSink(sink).isEmpty());
                 check(failures, published, "the event must be published after restart");
 
-                List<JsonObject> events = TortureHarness.readSink(sink);
+                List<ObjectNode> events = TortureHarness.readSink(sink);
                 long distinctEventIds = events.stream()
-                        .map(e -> e.getString("eventId")).distinct().count();
+                        .map(e -> Json.text(e, "eventId")).distinct().count();
                 metrics.put("events in sink after restart", String.valueOf(events.size()));
                 metrics.put("distinct event ids", String.valueOf(distinctEventIds));
                 check(failures, distinctEventIds == 1,

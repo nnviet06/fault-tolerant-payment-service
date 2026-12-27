@@ -1,7 +1,10 @@
 package com.nnviet.payment.http;
 
-import io.vertx.core.json.JsonArray;
-import io.vertx.core.json.JsonObject;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
+import com.nnviet.payment.testsupport.Json;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -34,12 +37,12 @@ final class ResponseNormalizer {
     }
 
     /** JSON objects are normalized field by field; any other body is kept as text. */
-    Object body(String raw) {
-        JsonObject json;
+    JsonNode body(String raw) {
+        ObjectNode json;
         try {
-            json = new JsonObject(raw);
-        } catch (RuntimeException e) {
-            return text(raw);
+            json = Json.parse(raw);
+        } catch (IllegalArgumentException e) {
+            return TextNode.valueOf(text(raw));
         }
         return value("", json);
     }
@@ -51,32 +54,33 @@ final class ResponseNormalizer {
     }
 
     /** JSON text with sorted keys: field order is ignored, but 5000 and 5000.0 differ. */
-    static String canonical(JsonObject json) {
-        return ((JsonObject) sorted(json)).encode();
+    static String canonical(JsonNode json) {
+        return sorted(json).toString();
     }
 
-    private Object value(String field, Object value) {
-        if (value instanceof JsonObject object) {
-            JsonObject result = new JsonObject();
-            object.forEach(e -> result.put(e.getKey(), value(e.getKey(), e.getValue())));
+    private JsonNode value(String field, JsonNode value) {
+        if (value instanceof ObjectNode object) {
+            ObjectNode result = Json.object();
+            object.properties().forEach(
+                    e -> result.set(e.getKey(), value(e.getKey(), e.getValue())));
             return result;
         }
-        if (value instanceof JsonArray array) {
-            JsonArray result = new JsonArray();
+        if (value instanceof ArrayNode array) {
+            ArrayNode result = Json.array();
             array.forEach(item -> result.add(value(field, item)));
             return result;
         }
-        if (value instanceof String string) {
-            return text(string);
+        if (value.isTextual()) {
+            return TextNode.valueOf(text(value.textValue()));
         }
-        if (value instanceof Integer || value instanceof Long) {
-            long number = ((Number) value).longValue();
+        if (value.isInt() || value.isLong()) {
+            long number = value.longValue();
             if ("createdAtMs".equals(field) && isRecent(number)) {
-                return "<time ms>";
+                return TextNode.valueOf("<time ms>");
             }
             // row ids keep counting between runs
             if (("seq".equals(field) || "firstBrokenSeq".equals(field)) && number > 0) {
-                return placeholder("seq", "seq " + number);
+                return TextNode.valueOf(placeholder("seq", "seq " + number));
             }
         }
         return value;
@@ -97,16 +101,16 @@ final class ResponseNormalizer {
                 v -> "<" + kind + ":" + counters.merge(kind, 1, Integer::sum) + ">");
     }
 
-    private static Object sorted(Object value) {
-        if (value instanceof JsonObject object) {
-            Map<String, Object> fields = new TreeMap<>();
-            object.forEach(e -> fields.put(e.getKey(), sorted(e.getValue())));
-            JsonObject result = new JsonObject();
-            fields.forEach(result::put);
+    private static JsonNode sorted(JsonNode value) {
+        if (value instanceof ObjectNode object) {
+            Map<String, JsonNode> fields = new TreeMap<>();
+            object.properties().forEach(e -> fields.put(e.getKey(), sorted(e.getValue())));
+            ObjectNode result = Json.object();
+            fields.forEach(result::set);
             return result;
         }
-        if (value instanceof JsonArray array) {
-            JsonArray result = new JsonArray();
+        if (value instanceof ArrayNode array) {
+            ArrayNode result = Json.array();
             array.forEach(item -> result.add(sorted(item)));
             return result;
         }

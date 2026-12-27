@@ -1,9 +1,10 @@
 package com.nnviet.payment.torture.scenarios;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.torture.ServiceProcess;
 import com.nnviet.payment.torture.TortureHarness;
 import com.nnviet.payment.torture.TortureReport;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -78,9 +79,9 @@ class HangingPublisherTortureIT {
 
             String hungEventId = TortureHarness.queryString(
                     "SELECT event_id::text FROM outbox ORDER BY id LIMIT 1");
-            List<JsonObject> events = TortureHarness.readSink(sink);
+            List<ObjectNode> events = TortureHarness.readSink(sink);
             long laterPublished = events.stream()
-                    .map(e -> e.getString("eventId"))
+                    .map(e -> Json.text(e, "eventId"))
                     .filter(id -> !id.equals(hungEventId))
                     .distinct().count();
             long hungPublished = TortureHarness.queryLong(

@@ -1,9 +1,9 @@
 package com.nnviet.payment.torture.scenarios;
 
+import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.torture.ServiceProcess;
 import com.nnviet.payment.torture.TortureHarness;
 import com.nnviet.payment.torture.TortureReport;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -37,7 +37,7 @@ class DoubleSpendTortureIT {
             long start = System.nanoTime();
             List<Integer> statuses = TortureHarness.runConcurrently(100, i -> () ->
                     TortureHarness.post(PORT, "/withdrawals",
-                            new JsonObject().put("walletId", wallet).put("amount", 1_000),
+                            Json.object().put("walletId", wallet).put("amount", 1_000),
                             "double-spend-" + i).status());
             long wallTimeMs = (System.nanoTime() - start) / 1_000_000;
 

@@ -3,7 +3,6 @@ package com.nnviet.payment.common.idempotency;
 import com.nnviet.payment.common.chaos.Chaos;
 import com.nnviet.payment.common.db.Tx;
 import com.nnviet.payment.common.errors.IdempotencyKeyReuseException;
-import io.smallrye.mutiny.Uni;
 import io.vertx.core.json.JsonObject;
 
 /**
@@ -29,24 +28,28 @@ public class IdempotencyService {
      * Replays the stored response for a repeated key; a different request under the same key is
      * rejected (422). Failed work stores nothing, so its retry runs again.
      */
-    public Uni<IdemOutcome> execute(String idemKey, String requestHash, int successStatus,
-                                    Tx.TxBlock<JsonObject> work) {
-        return cache.lookup(idemKey).chain(cached -> {
-            if (cached != null) {
-                if (!cached.requestHash().equals(requestHash)) {
-                    return Uni.createFrom().failure(new IdempotencyKeyReuseException());
-                }
-                return Uni.createFrom().item(
-                        new IdemOutcome(cached.status(), cached.body(), true));
+    public IdemOutcome execute(String idemKey, String requestHash, int successStatus,
+                               Tx.TxBlock<JsonObject> work) throws Exception {
+        IdempotencyCache.CachedResponse cached = cache.lookup(idemKey);
+        if (cached != null) {
+            if (!cached.requestHash().equals(requestHash)) {
+                throw new IdempotencyKeyReuseException();
             }
-            return executeAgainstPostgres(idemKey, requestHash, successStatus, work);
-        });
+            return new IdemOutcome(cached.status(), cached.body(), true);
+        }
+        IdemOutcome outcome = executeAgainstPostgres(idemKey, requestHash, successStatus, work);
+        if (!outcome.replayed()) {
+            // torture crash window: transaction committed, response not yet sent
+            Chaos.point(Chaos.AFTER_COMMIT);
+        }
+        cache.store(idemKey, requestHash, outcome.status(), outcome.body());
+        return outcome;
     }
 
     // A concurrent duplicate waits on the key's unique index until the first commits, then replays.
-    private Uni<IdemOutcome> executeAgainstPostgres(String idemKey, String requestHash,
-                                                    int successStatus,
-                                                    Tx.TxBlock<JsonObject> work) {
+    private IdemOutcome executeAgainstPostgres(String idemKey, String requestHash,
+                                               int successStatus,
+                                               Tx.TxBlock<JsonObject> work) throws Exception {
         return tx.inTx(conn -> {
             boolean claimed = repository.claim(conn, idemKey, requestHash);
             if (!claimed) {
@@ -66,12 +69,6 @@ public class IdempotencyService {
             JsonObject body = work.run(conn);
             repository.storeResponse(conn, idemKey, successStatus, body);
             return new IdemOutcome(successStatus, body, false);
-        }).invoke(outcome -> {
-            if (!outcome.replayed()) {
-                // torture crash window: transaction committed, response not yet sent
-                Chaos.point(Chaos.AFTER_COMMIT);
-            }
-            cache.store(idemKey, requestHash, outcome.status(), outcome.body());
         });
     }
 }

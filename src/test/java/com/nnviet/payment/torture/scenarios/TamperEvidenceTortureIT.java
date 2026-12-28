@@ -1,9 +1,10 @@
 package com.nnviet.payment.torture.scenarios;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.torture.ServiceProcess;
 import com.nnviet.payment.torture.TortureHarness;
 import com.nnviet.payment.torture.TortureReport;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -35,10 +36,10 @@ class TamperEvidenceTortureIT {
                 TortureHarness.deposit(PORT, wallet, i * 1_000L, "tamper-" + i);
             }
 
-            JsonObject before = TortureHarness.get(PORT, "/ledger/verify").json();
-            metrics.put("chain valid before tampering", String.valueOf(before.getBoolean("valid")));
-            metrics.put("entries checked", String.valueOf(before.getLong("checkedCount")));
-            check(failures, Boolean.TRUE.equals(before.getBoolean("valid")),
+            ObjectNode before = TortureHarness.get(PORT, "/ledger/verify").json();
+            metrics.put("chain valid before tampering", String.valueOf(Json.bool(before, "valid")));
+            metrics.put("entries checked", String.valueOf(Json.number(before, "checkedCount")));
+            check(failures, Json.bool(before, "valid"),
                     "chain must verify before the attack");
 
             // the attack: +1 minor unit on the 3rd entry, straight through SQL
@@ -47,16 +48,16 @@ class TamperEvidenceTortureIT {
             TortureHarness.executeSql(
                     "UPDATE ledger_entries SET amount = amount + 1 WHERE seq = " + target);
 
-            JsonObject after = TortureHarness.get(PORT, "/ledger/verify").json();
+            ObjectNode after = TortureHarness.get(PORT, "/ledger/verify").json();
             metrics.put("tampered seq (3rd entry)", String.valueOf(target));
-            metrics.put("chain valid after tampering", String.valueOf(after.getBoolean("valid")));
-            metrics.put("first broken seq reported", String.valueOf(after.getLong("firstBrokenSeq")));
-            metrics.put("reason reported", String.valueOf(after.getString("reason")));
-            check(failures, Boolean.FALSE.equals(after.getBoolean("valid")),
+            metrics.put("chain valid after tampering", String.valueOf(Json.bool(after, "valid")));
+            metrics.put("first broken seq reported", String.valueOf(Json.number(after, "firstBrokenSeq")));
+            metrics.put("reason reported", Json.text(after, "reason"));
+            check(failures, !Json.bool(after, "valid"),
                     "tampering must invalidate the chain");
-            check(failures, Long.valueOf(target).equals(after.getLong("firstBrokenSeq")),
+            check(failures, target == Json.number(after, "firstBrokenSeq"),
                     "detection must point at seq " + target + ", got "
-                            + after.getLong("firstBrokenSeq"));
+                            + Json.number(after, "firstBrokenSeq"));
         } catch (Exception e) {
             e.printStackTrace();
             failures.add("scenario error: " + e);

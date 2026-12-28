@@ -13,7 +13,6 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>17</maven.compiler.release>
     <vertx.version>4.5.27</vertx.version>
-    <mutiny.vertx.version>3.19.1</mutiny.vertx.version>
     <logback.version>1.5.32</logback.version>
     <postgresql.version>42.7.5</postgresql.version>
     <hikaricp.version>6.2.1</hikaricp.version>
@@ -41,28 +40,23 @@
   </dependencyManagement>
 
   <dependencies>
-    <!-- Vert.x core with Mutiny binding (Uni/Multi API) -->
+    <!-- Vert.x: HTTP server, timers and JSON (versions come from the BOM above) -->
     <dependency>
-      <groupId>io.smallrye.reactive</groupId>
-      <artifactId>smallrye-mutiny-vertx-core</artifactId>
-      <version>${mutiny.vertx.version}</version>
+      <groupId>io.vertx</groupId>
+      <artifactId>vertx-core</artifactId>
     </dependency>
-
-    <!-- Vert.x Web router with Mutiny binding -->
     <dependency>
-      <groupId>io.smallrye.reactive</groupId>
-      <artifactId>smallrye-mutiny-vertx-web</artifactId>
-      <version>${mutiny.vertx.version}</version>
+      <groupId>io.vertx</groupId>
+      <artifactId>vertx-web</artifactId>
     </dependency>
 
     <!-- Redis client: idempotency cache only; correctness lives in Postgres -->
     <dependency>
-      <groupId>io.smallrye.reactive</groupId>
-      <artifactId>smallrye-mutiny-vertx-redis-client</artifactId>
-      <version>${mutiny.vertx.version}</version>
+      <groupId>io.vertx</groupId>
+      <artifactId>vertx-redis-client</artifactId>
     </dependency>
 
-    <!-- Blocking JDBC on worker threads, on purpose: no reactive pg-client -->
+    <!-- Blocking JDBC, on purpose: no reactive pg-client -->
     <dependency>
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
@@ -92,6 +86,12 @@
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- Lets the API and torture tests read JSON without the app's JSON library -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
       <scope>test</scope>
     </dependency>
   </dependencies>

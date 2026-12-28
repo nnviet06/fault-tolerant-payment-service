@@ -1,10 +1,11 @@
 package com.nnviet.payment.torture.scenarios;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.torture.ServiceProcess;
 import com.nnviet.payment.torture.TortureHarness;
 import com.nnviet.payment.torture.TortureKafka;
 import com.nnviet.payment.torture.TortureReport;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -48,7 +49,7 @@ class KillAfterPublishTortureIT {
     }
 
     private static void run(String publisher, Map<String, String> publisherEnv,
-                            Supplier<List<JsonObject>> readEvents) {
+                            Supplier<List<ObjectNode>> readEvents) {
         List<String> failures = new ArrayList<>();
         LinkedHashMap<String, String> metrics = new LinkedHashMap<>();
         try {
@@ -94,9 +95,9 @@ class KillAfterPublishTortureIT {
                 check(failures, republished,
                         "the pending event must be republished and marked after restart");
 
-                List<JsonObject> events = readEvents.get();
+                List<ObjectNode> events = readEvents.get();
                 long distinctEventIds = events.stream()
-                        .map(e -> e.getString("eventId")).distinct().count();
+                        .map(e -> Json.text(e, "eventId")).distinct().count();
                 long ledgerEntries = TortureHarness.queryLong(
                         "SELECT count(*) FROM ledger_entries");
                 metrics.put("raw events published (at-least-once, duplicates expected)",

@@ -7,14 +7,12 @@ import java.util.function.LongSupplier;
 
 /**
  * Optional per-step timers for transfers, on only with BENCH_TIMING=true; never changes a transaction.
- * A transaction runs on one worker thread, so its marks live per thread; only full samples are kept.
+ * A transaction runs on one thread, so its marks live per thread; only full samples are kept.
  */
 public final class PhaseTimings {
 
     /** Timestamps dropped by the instrumented code, in transaction order. */
     public enum Mark {
-        SUBMIT,       // inTx called (caller thread, before executeBlocking)
-        START,        // worker thread starts running the transaction
         CONN_START,   // before getConnection()
         CONN_END,     // connection in hand
         ROW_START,    // before locking the two wallet rows (FOR UPDATE)
@@ -25,7 +23,6 @@ public final class PhaseTimings {
 
     /** Derived durations, each the difference of two marks. */
     public enum Phase {
-        W_queue(Mark.SUBMIT, Mark.START),
         W_conn(Mark.CONN_START, Mark.CONN_END),
         W_row(Mark.ROW_START, Mark.ROW_END),
         H_work(Mark.ROW_END, Mark.COMMIT_START),
@@ -77,22 +74,6 @@ public final class PhaseTimings {
 
     public boolean enabled() {
         return enabled;
-    }
-
-    /** Timestamp for SUBMIT, taken on the caller thread; 0 when disabled. */
-    public long now() {
-        return enabled ? clock.getAsLong() : 0;
-    }
-
-    /** Worker thread starts a transaction that was submitted at submittedAt. */
-    public void begin(long submittedAt) {
-        if (!enabled) {
-            return;
-        }
-        long[] m = marks.get();
-        Arrays.fill(m, UNSET);
-        m[Mark.SUBMIT.ordinal()] = submittedAt;
-        m[Mark.START.ordinal()] = clock.getAsLong();
     }
 
     public void mark(Mark mark) {

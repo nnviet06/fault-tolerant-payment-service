@@ -14,11 +14,12 @@ import com.nnviet.payment.ledger.workflow.TransferWorkflow;
 import com.nnviet.payment.ledger.workflow.WithdrawWorkflow;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
-import io.vertx.mutiny.ext.web.Router;
-import io.vertx.mutiny.ext.web.RoutingContext;
+import io.vertx.ext.web.Router;
+import io.vertx.ext.web.RoutingContext;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Executor;
 
 /**
  * Ledger HTTP routes; every money movement enters here, needs an Idempotency-Key, and is one transaction.
@@ -51,40 +52,38 @@ public class LedgerHandler {
         this.rollbackHold = rollbackHold;
     }
 
-    public void register(Router router) {
-        router.post("/deposits").handler(this::depositHandler);
-        router.post("/withdrawals").handler(this::withdrawHandler);
-        router.post("/transfers").handler(this::transferHandler);
-        router.post("/holds").handler(this::holdHandler);
-        router.post("/holds/:id/commit").handler(this::commitHoldHandler);
-        router.post("/holds/:id/rollback").handler(this::rollbackHoldHandler);
-        router.get("/ledger/entries").handler(this::listEntries);
-        router.get("/ledger/verify").handler(this::verifyChain);
+    public void register(Router router, Executor requestThreads) {
+        router.post("/deposits").handler(Web.blocking(requestThreads, this::depositHandler));
+        router.post("/withdrawals").handler(Web.blocking(requestThreads, this::withdrawHandler));
+        router.post("/transfers").handler(Web.blocking(requestThreads, this::transferHandler));
+        router.post("/holds").handler(Web.blocking(requestThreads, this::holdHandler));
+        router.post("/holds/:id/commit").handler(Web.blocking(requestThreads, this::commitHoldHandler));
+        router.post("/holds/:id/rollback").handler(Web.blocking(requestThreads, this::rollbackHoldHandler));
+        router.get("/ledger/entries").handler(Web.blocking(requestThreads, this::listEntries));
+        router.get("/ledger/verify").handler(Web.blocking(requestThreads, this::verifyChain));
     }
 
-    private void depositHandler(RoutingContext ctx) {
+    private void depositHandler(RoutingContext ctx) throws Exception {
         String idemKey = requireIdemKey(ctx);
         JsonObject body = Web.requireJsonBody(ctx);
         UUID walletId = Web.requireUuid(body.getString("walletId"), "walletId");
         long amount = Money.requireAmount(body.getValue("amount"));
         String requestHash = Hashes.sha256Hex("POST|/deposits|" + walletId + "|" + amount);
-        idempotency.execute(idemKey, requestHash, 201,
-                        conn -> deposit.run(conn, walletId, amount, idemKey))
-                .subscribe().with(outcome -> respond(ctx, outcome), ctx::fail);
+        respond(ctx, idempotency.execute(idemKey, requestHash, 201,
+                conn -> deposit.run(conn, walletId, amount, idemKey)));
     }
 
-    private void withdrawHandler(RoutingContext ctx) {
+    private void withdrawHandler(RoutingContext ctx) throws Exception {
         String idemKey = requireIdemKey(ctx);
         JsonObject body = Web.requireJsonBody(ctx);
         UUID walletId = Web.requireUuid(body.getString("walletId"), "walletId");
         long amount = Money.requireAmount(body.getValue("amount"));
         String requestHash = Hashes.sha256Hex("POST|/withdrawals|" + walletId + "|" + amount);
-        idempotency.execute(idemKey, requestHash, 201,
-                        conn -> withdraw.run(conn, walletId, amount, idemKey))
-                .subscribe().with(outcome -> respond(ctx, outcome), ctx::fail);
+        respond(ctx, idempotency.execute(idemKey, requestHash, 201,
+                conn -> withdraw.run(conn, walletId, amount, idemKey)));
     }
 
-    private void transferHandler(RoutingContext ctx) {
+    private void transferHandler(RoutingContext ctx) throws Exception {
         String idemKey = requireIdemKey(ctx);
         JsonObject body = Web.requireJsonBody(ctx);
         UUID fromWalletId = Web.requireUuid(body.getString("fromWalletId"), "fromWalletId");
@@ -92,12 +91,11 @@ public class LedgerHandler {
         long amount = Money.requireAmount(body.getValue("amount"));
         String requestHash = Hashes.sha256Hex(
                 "POST|/transfers|" + fromWalletId + "|" + toWalletId + "|" + amount);
-        idempotency.execute(idemKey, requestHash, 201,
-                        conn -> transfer.run(conn, fromWalletId, toWalletId, amount, idemKey))
-                .subscribe().with(outcome -> respond(ctx, outcome), ctx::fail);
+        respond(ctx, idempotency.execute(idemKey, requestHash, 201,
+                conn -> transfer.run(conn, fromWalletId, toWalletId, amount, idemKey)));
     }
 
-    private void holdHandler(RoutingContext ctx) {
+    private void holdHandler(RoutingContext ctx) throws Exception {
         String idemKey = requireIdemKey(ctx);
         JsonObject body = Web.requireJsonBody(ctx);
         UUID walletId = Web.requireUuid(body.getString("walletId"), "walletId");
@@ -105,12 +103,11 @@ public class LedgerHandler {
         int ttlSeconds = requireTtlSeconds(body.getValue("ttlSeconds"));
         String requestHash = Hashes.sha256Hex(
                 "POST|/holds|" + walletId + "|" + amount + "|" + ttlSeconds);
-        idempotency.execute(idemKey, requestHash, 201,
-                        conn -> hold.run(conn, walletId, amount, ttlSeconds, idemKey))
-                .subscribe().with(outcome -> respond(ctx, outcome), ctx::fail);
+        respond(ctx, idempotency.execute(idemKey, requestHash, 201,
+                conn -> hold.run(conn, walletId, amount, ttlSeconds, idemKey)));
     }
 
-    private void commitHoldHandler(RoutingContext ctx) {
+    private void commitHoldHandler(RoutingContext ctx) throws Exception {
         String idemKey = requireIdemKey(ctx);
         UUID holdId = Web.requireUuid(ctx.pathParam("id"), "hold id");
         JsonObject body = Web.requireJsonBody(ctx);
@@ -118,41 +115,32 @@ public class LedgerHandler {
                 Web.requireUuid(body.getString("destinationWalletId"), "destinationWalletId");
         String requestHash = Hashes.sha256Hex(
                 "POST|/holds/commit|" + holdId + "|" + destinationWalletId);
-        idempotency.execute(idemKey, requestHash, 200,
-                        conn -> commitHold.run(conn, holdId, destinationWalletId, idemKey))
-                .subscribe().with(outcome -> respond(ctx, outcome), ctx::fail);
+        respond(ctx, idempotency.execute(idemKey, requestHash, 200,
+                conn -> commitHold.run(conn, holdId, destinationWalletId, idemKey)));
     }
 
-    private void rollbackHoldHandler(RoutingContext ctx) {
+    private void rollbackHoldHandler(RoutingContext ctx) throws Exception {
         String idemKey = requireIdemKey(ctx);
         UUID holdId = Web.requireUuid(ctx.pathParam("id"), "hold id");
         String requestHash = Hashes.sha256Hex("POST|/holds/rollback|" + holdId);
-        idempotency.execute(idemKey, requestHash, 200,
-                        conn -> rollbackHold.run(conn, holdId, idemKey))
-                .subscribe().with(outcome -> respond(ctx, outcome), ctx::fail);
+        respond(ctx, idempotency.execute(idemKey, requestHash, 200,
+                conn -> rollbackHold.run(conn, holdId, idemKey)));
     }
 
-    private void listEntries(RoutingContext ctx) {
+    private void listEntries(RoutingContext ctx) throws Exception {
         List<String> walletParams = ctx.queryParam("walletId");
         int limit = parseLimit(ctx.queryParam("limit"));
-        tx.inTx(conn -> walletParams.isEmpty()
-                        ? ledger.listRecent(conn, limit)
-                        : ledger.listByWallet(conn,
-                                Web.requireUuid(walletParams.get(0), "walletId"), limit))
-                .subscribe().with(
-                        entries -> {
-                            JsonArray json = new JsonArray();
-                            entries.forEach(e -> json.add(e.toJson()));
-                            Web.respondJson(ctx, 200, new JsonObject().put("entries", json));
-                        },
-                        ctx::fail);
+        List<LedgerEntry> entries = tx.inTx(conn -> walletParams.isEmpty()
+                ? ledger.listRecent(conn, limit)
+                : ledger.listByWallet(conn,
+                        Web.requireUuid(walletParams.get(0), "walletId"), limit));
+        JsonArray json = new JsonArray();
+        entries.forEach(e -> json.add(e.toJson()));
+        Web.respondJson(ctx, 200, new JsonObject().put("entries", json));
     }
 
-    private void verifyChain(RoutingContext ctx) {
-        tx.inTx(ledger::verifyChain)
-                .subscribe().with(
-                        verification -> Web.respondJson(ctx, 200, verification.toJson()),
-                        ctx::fail);
+    private void verifyChain(RoutingContext ctx) throws Exception {
+        Web.respondJson(ctx, 200, tx.inTx(ledger::verifyChain).toJson());
     }
 
     private static String requireIdemKey(RoutingContext ctx) {
@@ -197,6 +185,6 @@ public class LedgerHandler {
                 .setStatusCode(outcome.status())
                 .putHeader("content-type", "application/json")
                 .putHeader("X-Idempotent-Replay", String.valueOf(outcome.replayed()))
-                .endAndForget(outcome.body().encode());
+                .end(outcome.body().encode());
     }
 }

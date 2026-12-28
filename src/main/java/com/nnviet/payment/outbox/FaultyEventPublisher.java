@@ -1,7 +1,5 @@
 package com.nnviet.payment.outbox;
 
-import io.smallrye.mutiny.Uni;
-
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -44,29 +42,24 @@ public class FaultyEventPublisher implements EventPublisher {
     }
 
     @Override
-    public Uni<Void> publish(OutboxEvent event) {
-        return Uni.createFrom().deferred(() -> {
-            if (mode == Mode.POISON_FIRST) {
-                poisoned.compareAndSet(null, event.eventId());
-                return event.eventId().equals(poisoned.get())
-                        ? Uni.createFrom().failure(new PermanentPublishException(
-                                "injected poison event " + event.eventId(), null))
-                        : delegate.publish(event);
+    public void publish(OutboxEvent event) throws Exception {
+        if (mode == Mode.POISON_FIRST) {
+            poisoned.compareAndSet(null, event.eventId());
+            if (event.eventId().equals(poisoned.get())) {
+                throw new PermanentPublishException(
+                        "injected poison event " + event.eventId(), null);
             }
-            int call = calls.incrementAndGet();
-            if (call > faultyCalls) {
-                return delegate.publish(event);
-            }
-            if (mode == Mode.HANG_FIRST) {
-                // blocks for real, like a synchronous publisher stuck on I/O
-                try {
-                    never.await();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            }
-            return Uni.createFrom().failure(
-                    new IllegalStateException("injected publish fault, call " + call));
-        });
+            delegate.publish(event);
+            return;
+        }
+        int call = calls.incrementAndGet();
+        if (call > faultyCalls) {
+            delegate.publish(event);
+            return;
+        }
+        if (mode == Mode.HANG_FIRST) {
+            never.await();
+        }
+        throw new IllegalStateException("injected publish fault, call " + call);
     }
 }

@@ -1,15 +1,44 @@
 package com.nnviet.payment.common.web;
 
 import com.nnviet.payment.common.errors.ValidationException;
+import io.vertx.core.Handler;
 import io.vertx.core.json.JsonObject;
-import io.vertx.mutiny.ext.web.RoutingContext;
+import io.vertx.ext.web.RoutingContext;
 
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 
 /** Request/response helpers shared by the HTTP handlers. */
 public final class Web {
 
+    @FunctionalInterface
+    public interface BlockingHandler {
+        void handle(RoutingContext ctx) throws Exception;
+    }
+
     private Web() {
+    }
+
+    /**
+     * Runs a whole request on a pool thread, so the handler may block. What it throws goes to
+     * ErrorMapper; a pool that is shutting down answers 503.
+     */
+    public static Handler<RoutingContext> blocking(Executor requestThreads,
+                                                   BlockingHandler handler) {
+        return ctx -> {
+            try {
+                requestThreads.execute(() -> {
+                    try {
+                        handler.handle(ctx);
+                    } catch (Throwable failure) {
+                        ctx.fail(failure);
+                    }
+                });
+            } catch (RejectedExecutionException e) {
+                ctx.fail(503);
+            }
+        };
     }
 
     public static JsonObject requireJsonBody(RoutingContext ctx) {
@@ -40,6 +69,6 @@ public final class Web {
         ctx.response()
                 .setStatusCode(status)
                 .putHeader("content-type", "application/json")
-                .endAndForget(body.encode());
+                .end(body.encode());
     }
 }

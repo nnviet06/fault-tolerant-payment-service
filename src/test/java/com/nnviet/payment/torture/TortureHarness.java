@@ -1,7 +1,8 @@
 package com.nnviet.payment.torture;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.testsupport.TestDb;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Assumptions;
 
 import java.net.URI;
@@ -85,19 +86,19 @@ public final class TortureHarness {
 
     public record HttpResult(int status, String body, String replayHeader) {
 
-        public JsonObject json() {
-            return new JsonObject(body);
+        public ObjectNode json() {
+            return Json.parse(body);
         }
     }
 
-    public static HttpResult post(int port, String path, JsonObject body, String idemKey)
+    public static HttpResult post(int port, String path, ObjectNode body, String idemKey)
             throws Exception {
         HttpRequest.Builder builder = HttpRequest.newBuilder(
                         URI.create("http://localhost:" + port + path))
                 .timeout(Duration.ofSeconds(30))
                 .header("content-type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(
-                        body == null ? "{}" : body.encode()));
+                        body == null ? "{}" : body.toString()));
         if (idemKey != null) {
             builder.header("Idempotency-Key", idemKey);
         }
@@ -117,17 +118,17 @@ public final class TortureHarness {
 
     public static String createWallet(int port, String owner) throws Exception {
         HttpResult result = post(port, "/wallets",
-                new JsonObject().put("ownerName", owner), null);
+                Json.object().put("ownerName", owner), null);
         if (result.status() != 201) {
             throw new IllegalStateException("wallet creation failed: " + result.body());
         }
-        return result.json().getString("id");
+        return Json.text(result.json(), "id");
     }
 
     public static HttpResult deposit(int port, String walletId, long amount, String idemKey)
             throws Exception {
         return post(port, "/deposits",
-                new JsonObject().put("walletId", walletId).put("amount", amount), idemKey);
+                Json.object().put("walletId", walletId).put("amount", amount), idemKey);
     }
 
     // ---------- concurrency ----------
@@ -231,15 +232,15 @@ public final class TortureHarness {
 
     // ---------- event sink ----------
 
-    public static List<JsonObject> readSink(Path sink) {
+    public static List<ObjectNode> readSink(Path sink) {
         try {
             if (!Files.exists(sink)) {
                 return List.of();
             }
-            List<JsonObject> events = new ArrayList<>();
+            List<ObjectNode> events = new ArrayList<>();
             for (String line : Files.readAllLines(sink, StandardCharsets.UTF_8)) {
                 if (!line.isBlank()) {
-                    events.add(new JsonObject(line));
+                    events.add(Json.parse(line));
                 }
             }
             return events;

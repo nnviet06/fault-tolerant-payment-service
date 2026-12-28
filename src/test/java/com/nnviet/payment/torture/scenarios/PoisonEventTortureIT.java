@@ -1,5 +1,6 @@
 package com.nnviet.payment.torture.scenarios;
 
+import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.torture.ServiceProcess;
 import com.nnviet.payment.torture.TortureHarness;
 import com.nnviet.payment.torture.TortureReport;
@@ -80,7 +81,7 @@ class PoisonEventTortureIT {
                     "SELECT count(*) FROM outbox WHERE event_id = ?::uuid "
                             + "AND published_at IS NOT NULL", poisonId);
             boolean poisonInSink = TortureHarness.readSink(sink).stream()
-                    .anyMatch(e -> poisonId.equals(e.getString("eventId")));
+                    .anyMatch(e -> poisonId.equals(Json.text(e, "eventId")));
             metrics.put("poison set aside", String.valueOf(setAside));
             metrics.put("poison attempts", attemptsAtDeath + " (2.5 s later: " + attemptsLater + ")");
             check(failures, setAside, "the poison event must be set aside");
@@ -107,7 +108,7 @@ class PoisonEventTortureIT {
 
     private static long laterPublished(Path sink, String poisonId) {
         return TortureHarness.readSink(sink).stream()
-                .map(e -> e.getString("eventId"))
+                .map(e -> Json.text(e, "eventId"))
                 .filter(id -> !id.equals(poisonId))
                 .distinct().count();
     }

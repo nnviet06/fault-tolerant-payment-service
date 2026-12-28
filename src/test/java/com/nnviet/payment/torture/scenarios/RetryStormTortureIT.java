@@ -1,9 +1,10 @@
 package com.nnviet.payment.torture.scenarios;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.torture.ServiceProcess;
 import com.nnviet.payment.torture.TortureHarness;
 import com.nnviet.payment.torture.TortureReport;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -54,7 +55,7 @@ class RetryStormTortureIT {
             throws Exception {
         String wallet = TortureHarness.createWallet(port, "storm-victim");
         String stormKey = "retry-storm-key";
-        JsonObject request = new JsonObject().put("walletId", wallet).put("amount", 5_000);
+        ObjectNode request = Json.object().put("walletId", wallet).put("amount", 5_000);
 
         List<TortureHarness.HttpResult> results = new ArrayList<>(TortureHarness
                 .runConcurrently(50, i -> () ->
@@ -68,7 +69,7 @@ class RetryStormTortureIT {
                 .filter(r -> "false".equals(r.replayHeader())).count();
         long replays = results.stream()
                 .filter(r -> "true".equals(r.replayHeader())).count();
-        Set<JsonObject> distinctBodies = new HashSet<>();
+        Set<ObjectNode> distinctBodies = new HashSet<>();
         results.forEach(r -> distinctBodies.add(r.json()));
 
         long ledgerEntries = TortureHarness.queryLong(
@@ -80,7 +81,7 @@ class RetryStormTortureIT {
 
         // same key, different payload: must be rejected, never replayed
         int reuseStatus = TortureHarness.post(port, "/deposits",
-                new JsonObject().put("walletId", wallet).put("amount", 9_999),
+                Json.object().put("walletId", wallet).put("amount", 9_999),
                 stormKey).status();
 
         metrics.putAll(TortureReport.metrics(

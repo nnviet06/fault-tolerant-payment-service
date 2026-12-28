@@ -1,9 +1,10 @@
 package com.nnviet.payment.torture.scenarios;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.torture.ServiceProcess;
 import com.nnviet.payment.torture.TortureHarness;
 import com.nnviet.payment.torture.TortureReport;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -49,18 +50,18 @@ class LedgerReplayAuditTortureIT {
             transfer(wallets.get(3), wallets.get(0), 500, "audit-tr-3");
             transfer(wallets.get(0), wallets.get(2), 2_500, "audit-tr-4");
             // withdrawals: 10_000 total out
-            TortureHarness.post(PORT, "/withdrawals", new JsonObject()
+            TortureHarness.post(PORT, "/withdrawals", Json.object()
                     .put("walletId", wallets.get(1)).put("amount", 4_000), "audit-wd-0");
-            TortureHarness.post(PORT, "/withdrawals", new JsonObject()
+            TortureHarness.post(PORT, "/withdrawals", Json.object()
                     .put("walletId", wallets.get(0)).put("amount", 6_000), "audit-wd-1");
             // holds: one committed, one rolled back, one left to expire
             String committedHold = createHold(wallets.get(0), 2_000, 60, "audit-h-0");
             String rolledBackHold = createHold(wallets.get(1), 1_000, 60, "audit-h-1");
             createHold(wallets.get(2), 500, 1, "audit-h-2"); // expires via sweeper
             TortureHarness.post(PORT, "/holds/" + committedHold + "/commit",
-                    new JsonObject().put("destinationWalletId", wallets.get(3)), "audit-hc-0");
+                    Json.object().put("destinationWalletId", wallets.get(3)), "audit-hc-0");
             TortureHarness.post(PORT, "/holds/" + rolledBackHold + "/rollback",
-                    new JsonObject(), "audit-hr-0");
+                    Json.object(), "audit-hr-0");
 
             boolean quiesced = TortureHarness.awaitTrue(Duration.ofSeconds(20), () ->
                     TortureHarness.queryLong(
@@ -91,7 +92,7 @@ class LedgerReplayAuditTortureIT {
             long entries = TortureHarness.queryLong("SELECT count(*) FROM ledger_entries");
             long totalBalances = TortureHarness.queryLong(
                     "SELECT coalesce(sum(balance), 0) FROM wallets");
-            JsonObject chain = TortureHarness.get(PORT, "/ledger/verify").json();
+            ObjectNode chain = TortureHarness.get(PORT, "/ledger/verify").json();
             Map<String, Long> holdStates = TortureHarness.holdStatusCounts();
 
             metrics.putAll(TortureReport.metrics(
@@ -101,12 +102,12 @@ class LedgerReplayAuditTortureIT {
                     "wallets whose balance replays from the ledger", (4 - mismatches) + "/4",
                     "total balances", totalBalances,
                     "deposits - withdrawals (expected total)", 110_000 - 10_000,
-                    "chain valid", chain.getBoolean("valid")));
+                    "chain valid", Json.bool(chain, "valid")));
 
             check(failures, mismatches == 0, "replay mismatches: " + detail);
             check(failures, totalBalances == 100_000,
                     "money equation broken: total " + totalBalances + " != 100000");
-            check(failures, Boolean.TRUE.equals(chain.getBoolean("valid")),
+            check(failures, Json.bool(chain, "valid"),
                     "hash chain must verify after the workload");
             check(failures, holdStates.getOrDefault("COMMITTED", 0L) == 1
                             && holdStates.getOrDefault("ROLLED_BACK", 0L) == 1
@@ -131,7 +132,7 @@ class LedgerReplayAuditTortureIT {
 
     private void transfer(String from, String to, long amount, String key) throws Exception {
         TortureHarness.HttpResult r = TortureHarness.post(PORT, "/transfers",
-                new JsonObject().put("fromWalletId", from).put("toWalletId", to)
+                Json.object().put("fromWalletId", from).put("toWalletId", to)
                         .put("amount", amount), key);
         if (r.status() != 201) {
             throw new IllegalStateException("transfer failed: " + r.body());
@@ -141,11 +142,11 @@ class LedgerReplayAuditTortureIT {
     private String createHold(String walletId, long amount, int ttlSeconds, String key)
             throws Exception {
         TortureHarness.HttpResult r = TortureHarness.post(PORT, "/holds",
-                new JsonObject().put("walletId", walletId).put("amount", amount)
+                Json.object().put("walletId", walletId).put("amount", amount)
                         .put("ttlSeconds", ttlSeconds), key);
         if (r.status() != 201) {
             throw new IllegalStateException("hold failed: " + r.body());
         }
-        return r.json().getJsonObject("hold").getString("id");
+        return Json.text(Json.object(r.json(), "hold"), "id");
     }
 }

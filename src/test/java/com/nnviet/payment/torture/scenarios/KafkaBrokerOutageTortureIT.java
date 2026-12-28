@@ -1,11 +1,12 @@
 package com.nnviet.payment.torture.scenarios;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.testsupport.TestDb;
 import com.nnviet.payment.torture.ServiceProcess;
 import com.nnviet.payment.torture.TortureHarness;
 import com.nnviet.payment.torture.TortureKafka;
 import com.nnviet.payment.torture.TortureReport;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
@@ -95,9 +96,9 @@ class KafkaBrokerOutageTortureIT {
                             + "WHERE published_at IS NULL AND " + HEALTHY, poison) == 0);
             Set<String> healthyIds = outboxEventIds();
             healthyIds.remove(poison);
-            List<JsonObject> records = TortureKafka.readAll(topic);
+            List<ObjectNode> records = TortureKafka.readAll(topic);
             Set<String> topicIds = records.stream()
-                    .map(e -> e.getString("eventId")).collect(Collectors.toSet());
+                    .map(e -> Json.text(e, "eventId")).collect(Collectors.toSet());
             Set<String> missing = new HashSet<>(healthyIds);
             missing.removeAll(topicIds);
             Set<String> unknown = new HashSet<>(topicIds);

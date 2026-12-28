@@ -6,9 +6,7 @@ import com.nnviet.payment.ledger.HoldRepository;
 import com.nnviet.payment.ledger.task.SettleHoldTask;
 import com.nnviet.payment.outbox.OutboxWriter;
 import com.nnviet.payment.wallet.WalletRepository;
-import io.smallrye.mutiny.Uni;
 import io.vertx.core.json.JsonObject;
-import io.vertx.mutiny.core.Vertx;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -16,7 +14,6 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Sweeper that expires overdue holds, one transaction per hold, so it never holds two wallet locks
@@ -31,54 +28,38 @@ public class ExpireHoldsWorkflow {
     private final WalletRepository wallets;
     private final SettleHoldTask settleHold;
     private final OutboxWriter outbox;
-    private final long intervalMs;
     private final int batchSize;
-    private final AtomicBoolean inFlight = new AtomicBoolean(false);
 
     public ExpireHoldsWorkflow(Tx tx, HoldRepository holds, WalletRepository wallets,
                                SettleHoldTask settleHold, OutboxWriter outbox,
-                               long intervalMs, int batchSize) {
+                               int batchSize) {
         this.tx = tx;
         this.holds = holds;
         this.wallets = wallets;
         this.settleHold = settleHold;
         this.outbox = outbox;
-        this.intervalMs = intervalMs;
         this.batchSize = batchSize;
     }
 
-    public void start(Vertx vertx) {
-        vertx.setPeriodic(intervalMs, timerId -> tick());
-        log.info("hold expiry sweeper started (every {} ms, batch {})", intervalMs, batchSize);
-    }
-
-    void tick() {
-        if (!inFlight.compareAndSet(false, true)) {
-            return;
-        }
-        sweep().subscribe().with(
-                expired -> {
-                    inFlight.set(false);
-                    if (expired > 0) {
-                        log.info("expired {} hold(s)", expired);
-                    }
-                },
-                failure -> {
-                    inFlight.set(false);
-                    log.warn("hold sweep failed, will retry: {}", failure.toString());
-                });
-    }
-
-    Uni<Integer> sweep() {
-        return tx.offload(() -> {
-            List<UUID> candidates =
-                    tx.runBlocking(conn -> holds.findExpiredActiveIds(conn, batchSize));
-            int expired = 0;
-            for (UUID holdId : candidates) {
-                expired += tx.runBlocking(conn -> expireOne(conn, holdId));
+    /** One sweep; logs a failure instead of throwing, so the next tick tries again. */
+    public void tick() {
+        try {
+            int expired = sweep();
+            if (expired > 0) {
+                log.info("expired {} hold(s)", expired);
             }
-            return expired;
-        });
+        } catch (Throwable failure) {
+            log.warn("hold sweep failed, will retry: {}", failure.toString());
+        }
+    }
+
+    int sweep() throws Exception {
+        List<UUID> candidates = tx.inTx(conn -> holds.findExpiredActiveIds(conn, batchSize));
+        int expired = 0;
+        for (UUID holdId : candidates) {
+            expired += tx.inTx(conn -> expireOne(conn, holdId));
+        }
+        return expired;
     }
 
     private int expireOne(Connection conn, UUID holdId) throws SQLException {

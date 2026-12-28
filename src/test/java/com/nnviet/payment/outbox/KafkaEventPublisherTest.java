@@ -7,13 +7,13 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.errors.RecordTooLargeException;
+import org.apache.kafka.common.errors.SerializationException;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -46,15 +46,9 @@ class KafkaEventPublisherTest {
     }
 
     @Test
-    void sendWaitsForSubscription() {
-        publisher.publish(event());
-        assertTrue(producer.history().isEmpty(), "publish() alone must not send");
-    }
-
-    @Test
-    void sendRunsOnTheSubscribersThreadAndCompletesOnAck() throws Exception {
+    void publishSendsOnTheCallersThreadAndReturnsOnAck() throws Exception {
         OutboxEvent event = event();
-        CompletableFuture<Void> done = subscribeOnPublishThread(event);
+        Future<?> done = publishOnThread(publisher, event);
         awaitSent();
 
         assertEquals("outbox-publish-test", producer.sendThread);
@@ -70,7 +64,7 @@ class KafkaEventPublisherTest {
 
     @Test
     void brokerErrorFailsWithKafkasOwnException() throws Exception {
-        CompletableFuture<Void> done = subscribeOnPublishThread(event());
+        Future<?> done = publishOnThread(publisher, event());
         awaitSent();
         TimeoutException brokerError = new TimeoutException("not acked in time");
         producer.errorNext(brokerError);
@@ -82,7 +76,7 @@ class KafkaEventPublisherTest {
 
     @Test
     void anEventKafkaRejectsForGoodFailsAsPermanent() throws Exception {
-        CompletableFuture<Void> done = subscribeOnPublishThread(event());
+        Future<?> done = publishOnThread(publisher, event());
         awaitSent();
         RecordTooLargeException tooLarge = new RecordTooLargeException("too large");
         producer.errorNext(tooLarge);
@@ -94,13 +88,14 @@ class KafkaEventPublisherTest {
     }
 
     @Test
-    void sendThrowingFailsThePublishInsteadOfEscaping() {
-        KafkaException thrown = new KafkaException("producer closed");
+    void aSerializationErrorThrownBySendFailsAsPermanent() {
+        SerializationException thrown = new SerializationException("cannot serialize");
         producer.sendException = thrown;
 
         ExecutionException failure = assertThrows(ExecutionException.class,
-                () -> subscribeOnPublishThread(event()).get(WAIT_S, TimeUnit.SECONDS));
-        assertSame(thrown, failure.getCause());
+                () -> publishOnThread(publisher, event()).get(WAIT_S, TimeUnit.SECONDS));
+        assertInstanceOf(PermanentPublishException.class, failure.getCause());
+        assertSame(thrown, failure.getCause().getCause());
     }
 
     @Test
@@ -110,8 +105,7 @@ class KafkaEventPublisherTest {
         try (KafkaEventPublisher real = KafkaEventPublisher.create(settings)) {
             long start = System.nanoTime();
             ExecutionException failure = assertThrows(ExecutionException.class,
-                    () -> real.publish(event()).runSubscriptionOn(publishThread)
-                            .subscribeAsCompletionStage().toCompletableFuture()
+                    () -> publishOnThread(real, event())
                             .get(RELAY_PUBLISH_TIMEOUT_MS, TimeUnit.MILLISECONDS));
             long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
 
@@ -130,9 +124,11 @@ class KafkaEventPublisherTest {
                 () -> tooSlow.checkFitsWithin(RELAY_PUBLISH_TIMEOUT_MS));
     }
 
-    private CompletableFuture<Void> subscribeOnPublishThread(OutboxEvent event) {
-        return publisher.publish(event).runSubscriptionOn(publishThread)
-                .subscribeAsCompletionStage().toCompletableFuture();
+    private Future<?> publishOnThread(KafkaEventPublisher target, OutboxEvent event) {
+        return publishThread.submit(() -> {
+            target.publish(event);
+            return null;
+        });
     }
 
     private void awaitSent() throws InterruptedException {

@@ -1,7 +1,8 @@
 package com.nnviet.payment.torture;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.testsupport.TestDb;
-import io.vertx.core.json.JsonObject;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -48,7 +49,7 @@ public final class TortureKafka {
     }
 
     /** Every record on the topic, from the start, as the event JSON the publisher wrote. */
-    public static List<JsonObject> readAll(String topic) {
+    public static List<ObjectNode> readAll(String topic) {
         TopicPartition partition = new TopicPartition(topic, 0);
         try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(Map.of(
                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, BOOTSTRAP,
@@ -57,11 +58,11 @@ public final class TortureKafka {
             consumer.assign(List.of(partition));
             consumer.seekToBeginning(List.of(partition));
             long end = consumer.endOffsets(List.of(partition)).get(partition);
-            List<JsonObject> events = new ArrayList<>();
+            List<ObjectNode> events = new ArrayList<>();
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
             while (consumer.position(partition) < end && System.nanoTime() < deadline) {
                 for (ConsumerRecord<String, String> record : consumer.poll(Duration.ofMillis(500))) {
-                    events.add(new JsonObject(record.value()));
+                    events.add(Json.parse(record.value()));
                 }
             }
             return events;

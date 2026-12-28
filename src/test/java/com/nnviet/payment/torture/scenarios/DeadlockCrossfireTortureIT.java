@@ -1,9 +1,9 @@
 package com.nnviet.payment.torture.scenarios;
 
+import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.torture.ServiceProcess;
 import com.nnviet.payment.torture.TortureHarness;
 import com.nnviet.payment.torture.TortureReport;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -41,7 +41,7 @@ class DeadlockCrossfireTortureIT {
                 String from = (i % 2 == 0) ? walletA : walletB;
                 String to = (i % 2 == 0) ? walletB : walletA;
                 return TortureHarness.post(PORT, "/transfers",
-                        new JsonObject().put("fromWalletId", from).put("toWalletId", to)
+                        Json.object().put("fromWalletId", from).put("toWalletId", to)
                                 .put("amount", 100),
                         "crossfire-" + i).status();
             });

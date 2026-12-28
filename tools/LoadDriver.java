@@ -34,6 +34,10 @@ public final class LoadDriver {
 
     private static volatile boolean measuring = false;
     private static volatile boolean running = true;
+    private static volatile boolean windowOver = false;
+    /** Transfers started after the window, while afterWindow was running. */
+    static final AtomicLong LATE_COMMITTED = new AtomicLong();
+    static final AtomicLong LATE_FAILED = new AtomicLong();
     private static boolean timings = false;
 
     public static void main(String[] args) throws Exception {
@@ -69,7 +73,7 @@ public final class LoadDriver {
 
         for (int idx = 0; idx < levels.length; idx++) {
             int clients = levels[idx];
-            String row = runLevel(baseUrl, wallets, clients, warmupSec, measureSec);
+            String row = runLevel(baseUrl, wallets, clients, warmupSec, measureSec, () -> { });
             summary.add(row);
             if (idx < levels.length - 1) {
                 System.out.println("cooldown " + cooldownSec + "s (let DB pool drain)...\n");
@@ -82,11 +86,19 @@ public final class LoadDriver {
         System.out.println("\nfinished " + java.time.Instant.now());
     }
 
-    private static String runLevel(String baseUrl, List<String> wallets, int clients,
-                                   int warmupSec, int measureSec) throws Exception {
+    interface Step {
+        void run() throws Exception;
+    }
+
+    /** afterWindow runs when the measuring is over but the clients still send transfers. */
+    static String runLevel(String baseUrl, List<String> wallets, int clients, int warmupSec,
+                           int measureSec, Step afterWindow) throws Exception {
         System.out.println("--- level: " + clients + " clients ---");
         measuring = false;
         running = true;
+        windowOver = false;
+        LATE_COMMITTED.set(0);
+        LATE_FAILED.set(0);
 
         AtomicLong committed = new AtomicLong();          // 201 during measure window
         ConcurrentHashMap<Integer, AtomicLong> byStatus = new ConcurrentHashMap<>();
@@ -105,7 +117,11 @@ public final class LoadDriver {
                         to = wallets.get(ThreadLocalRandom.current().nextInt(wallets.size()));
                     } while (to.equals(from));
                     boolean inWindow = measuring;
+                    boolean late = windowOver;
                     int status = doTransfer(baseUrl, from, to, timeouts, otherErrors, inWindow);
+                    if (late) {
+                        (status == 201 ? LATE_COMMITTED : LATE_FAILED).incrementAndGet();
+                    }
                     if (inWindow && status > 0) {
                         if (status == 201) {
                             committed.incrementAndGet();
@@ -138,6 +154,8 @@ public final class LoadDriver {
         long windowNanos = System.nanoTime() - t0;
         System.out.println("MEASURE_END " + java.time.Instant.now());
         String timingsJson = timings ? httpCall(baseUrl, "GET", "/debug/timings") : null;
+        windowOver = true;
+        afterWindow.run();
         running = false;
         for (Thread t : threads) {
             t.join(60_000);
@@ -221,7 +239,7 @@ public final class LoadDriver {
 
     // ---------- setup helpers ----------
 
-    private static String createWallet(String baseUrl, String owner) throws Exception {
+    static String createWallet(String baseUrl, String owner) throws Exception {
         HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/wallets"))
                 .timeout(Duration.ofSeconds(10))
                 .header("content-type", "application/json")
@@ -234,7 +252,7 @@ public final class LoadDriver {
         return extract(r.body(), "id");
     }
 
-    private static void deposit(String baseUrl, String walletId, long amount, String idemKey)
+    static void deposit(String baseUrl, String walletId, long amount, String idemKey)
             throws Exception {
         String body = "{\"walletId\":\"" + walletId + "\",\"amount\":" + amount + "}";
         HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/deposits"))

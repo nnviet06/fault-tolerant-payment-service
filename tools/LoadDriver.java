@@ -28,6 +28,8 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class LoadDriver {
 
     private static final HttpClient HTTP = HttpClient.newBuilder()
+            // 1.x also speaks HTTP/2, 2.x does not: use the same protocol for both
+            .version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(5)).build();
 
     private static volatile boolean measuring = false;
@@ -49,7 +51,7 @@ public final class LoadDriver {
         System.out.println("baseUrl=" + baseUrl + " levels=" + levelsCsv
                 + " warmupSec=" + warmupSec + " measureSec=" + measureSec
                 + " cooldownSec=" + cooldownSec + " wallets=" + walletCount
-                + " timings=" + timings);
+                + " timings=" + timings + " http=1.1");
         System.out.println("started " + java.time.Instant.now());
 
         // one shared, heavily-seeded wallet pool for the whole sweep

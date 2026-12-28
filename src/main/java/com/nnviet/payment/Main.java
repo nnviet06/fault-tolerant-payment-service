@@ -1,47 +1,37 @@
 package com.nnviet.payment;
 
+import com.nnviet.payment.common.bench.PhaseTimings;
 import com.nnviet.payment.config.AppConfig;
-import io.vertx.core.Vertx;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.webmvc.autoconfigure.error.ErrorMvcAutoConfiguration;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.MapPropertySource;
 
-import java.util.concurrent.TimeUnit;
+import java.util.Map;
 
-/** Entry point: starts Vert.x, deploys MainVerticle and stops it in order on SIGTERM or Ctrl+C. */
-public final class Main {
-
-    /** Time to close the connections, on top of the wait for running work. */
-    private static final long CLOSE_WAIT_MS = 4_000;
-
-    private static final Logger log = LoggerFactory.getLogger(Main.class);
-
-    private Main() {
-    }
+/** Entry point. Spring stops the service in order on SIGTERM or Ctrl+C. */
+// ErrorMapper answers every error, so Spring's own /error page is left out
+@SpringBootApplication(exclude = ErrorMvcAutoConfiguration.class)
+public class Main {
 
     public static void main(String[] args) {
-        AppConfig config = AppConfig.fromEnv();
-        Vertx vertx = Vertx.vertx();
-        vertx.deployVerticle(new MainVerticle(config))
-                .onSuccess(deploymentId -> {
-                    // only once started: a failed start exits from a Vert.x thread,
-                    // and a hook waiting for Vert.x there would block itself
-                    Runtime.getRuntime().addShutdownHook(
-                            new Thread(() -> stop(vertx, config), "shutdown"));
-                    log.info("service started (deployment {})", deploymentId);
-                })
-                .onFailure(failure -> {
-                    log.error("service failed to start", failure);
-                    System.exit(1);
-                });
+        start(AppConfig.fromEnv());
     }
 
-    private static void stop(Vertx vertx, AppConfig config) {
-        try {
-            vertx.close().toCompletionStage().toCompletableFuture()
-                    .get(config.shutdownTimeoutMs() + CLOSE_WAIT_MS, TimeUnit.MILLISECONDS);
-            log.info("service stopped");
-        } catch (Exception e) {
-            log.warn("service did not stop cleanly: {}", e.toString());
-        }
+    /** AppConfig decides these settings; first in the list, so Spring's own env vars cannot. */
+    static ConfigurableApplicationContext start(AppConfig config) {
+        SpringApplication app = new SpringApplication(Main.class);
+        app.addInitializers(context -> {
+            context.getEnvironment().getPropertySources().addFirst(
+                    new MapPropertySource("appConfig", Map.of(
+                            "server.port", config.httpPort(),
+                            "server.tomcat.threads.max", config.requestThreads(),
+                            "spring.lifecycle.timeout-per-shutdown-phase",
+                            config.shutdownTimeoutMs() + "ms",
+                            "bench.timing", PhaseTimings.global().enabled())));
+            context.getBeanFactory().registerSingleton("appConfig", config);
+        });
+        return app.run();
     }
 }

@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Runs the shaded jar as a real process, so kill scenarios are real process deaths.
+ * Runs the packaged jar as a real process, so kill scenarios are real process deaths.
  * Needs `mvn -Ptorture verify`, which builds the jar and passes its path in torture.jar.
  */
 public final class ServiceProcess implements AutoCloseable {

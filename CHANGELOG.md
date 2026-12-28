@@ -6,8 +6,29 @@ are left out.
 
 ## Planned
 
-- Move from Vert.x to Spring Boot ([#16]).
 - Measure the hold expiry backlog after an outage ([#8]).
+
+## 12/2026 — 2.0.0: Spring Boot ([#16])
+
+- Moved from Vert.x to Spring Boot. Endpoints, schema and events are unchanged, and
+  data written by 1.x still works.
+- Added tests that compare 87 responses with 1.0.0: 86 match exactly, the 404 page
+  differs by one space in `Content-Type`.
+- Fixed a broken value in Redis causing a `500`.
+
+Changes a client can notice:
+
+- `HEAD` and `OPTIONS` return `200` instead of `405`, except `HEAD` on `POST`-only paths.
+- HTTP/1.1 only. Connections close after errors such as `400` or `500`, and are refused
+  during shutdown instead of getting a `503`.
+- Malformed URLs, queries, headers or UTF-8 mostly return `400`, sometimes as an HTML
+  page. Some were accepted before.
+- A client that stops sending is cut off after 2.5 s. A body far over 10 MB may reset
+  the connection instead of returning `413`.
+- JSON in a `multipart` request is accepted, and `;name=value` in a path is ignored.
+
+Known limits: a client that sends very slowly holds one of the 32 request threads, and
+a hung Redis limits the service to about 128 payments per second.
 
 ## 12/2026 — Broker outage handling ([#21])
 

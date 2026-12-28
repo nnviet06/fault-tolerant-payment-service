@@ -51,8 +51,12 @@ floating point.
 ```bash
 docker compose up -d          # Postgres :5432, Redis :6379, Kafka :9092
 mvn package
-java -jar target/fault-tolerant-payment-service-1.0.0.jar   # :8080
+java -jar target/fault-tolerant-payment-service-2.0.0.jar   # :8080
 ```
+
+In a container, start it with `docker run --stop-timeout 10`, so that a stop can
+wait for running requests. If Docker kills it sooner, unfinished transactions
+are rolled back.
 
 ### Try it: a retry that does not charge twice
 

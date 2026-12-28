@@ -2,9 +2,6 @@ package com.nnviet.payment.config;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import io.vertx.core.Vertx;
-import io.vertx.redis.client.Redis;
-import io.vertx.redis.client.RedisAPI;
 
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -15,7 +12,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 
 /**
- * Builds the Postgres pool (blocking, used through Tx after boot) and the Redis client (cache only).
+ * Builds the Postgres pool, used only through Tx after boot, and applies the schema.
  */
 public final class DataSources {
 
@@ -45,9 +42,5 @@ public final class DataSources {
              Statement stmt = conn.createStatement()) {
             stmt.execute(ddl);
         }
-    }
-
-    public static RedisAPI createRedis(Vertx vertx, AppConfig cfg) {
-        return RedisAPI.api(Redis.createClient(vertx, cfg.redisUri()));
     }
 }

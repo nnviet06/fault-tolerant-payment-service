@@ -1,15 +1,13 @@
 package com.nnviet.payment.common.idempotency;
 
 import com.nnviet.payment.common.Json;
-import io.vertx.core.Future;
-import io.vertx.redis.client.RedisAPI;
-import io.vertx.redis.client.Response;
+import io.lettuce.core.SetArgs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.node.ObjectNode;
 
-import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -23,10 +21,10 @@ public class IdempotencyCache {
     /** Longest a request thread waits for Redis before going on without it. */
     private static final long REDIS_TIMEOUT_MS = 250;
 
-    private final RedisAPI redis;
+    private final RedisConnection redis;
     private final int ttlSeconds;
 
-    public IdempotencyCache(RedisAPI redis, int ttlSeconds) {
+    public IdempotencyCache(RedisConnection redis, int ttlSeconds) {
         this.redis = redis;
         this.ttlSeconds = ttlSeconds;
     }
@@ -37,8 +35,12 @@ public class IdempotencyCache {
     /** Null on a miss, a timeout or any Redis failure. */
     public CachedResponse lookup(String idemKey) {
         try {
-            Response response = await(redis.get(key(idemKey)));
-            return response == null ? null : decode(response.toString());
+            String value = await(redis.commands().get(key(idemKey)));
+            return value == null ? null : decode(value);
+        } catch (InterruptedException e) {
+            // the service is stopping: keep the flag, so no new transaction starts
+            Thread.currentThread().interrupt();
+            return null;
         } catch (Exception e) {
             log.debug("idempotency cache lookup degraded to miss: {}", e.toString());
             return null;
@@ -52,8 +54,12 @@ public class IdempotencyCache {
                     .put("h", requestHash)
                     .put("s", status)
                     .set("b", body));
-            redis.set(List.of(key(idemKey), value, "EX", String.valueOf(ttlSeconds)))
-                    .onFailure(IdempotencyCache::logSkippedStore);
+            redis.commands().set(key(idemKey), value, SetArgs.Builder.ex(ttlSeconds))
+                    .whenComplete((reply, failure) -> {
+                        if (failure != null) {
+                            logSkippedStore(failure);
+                        }
+                    });
         } catch (RuntimeException e) {
             logSkippedStore(e);
         }
@@ -62,16 +68,15 @@ public class IdempotencyCache {
     /** True if Redis answers a ping in time. */
     public boolean isUp() {
         try {
-            await(redis.ping(List.of()));
+            await(redis.commands().ping());
             return true;
         } catch (Exception e) {
             return false;
         }
     }
 
-    private static Response await(Future<Response> reply) throws Exception {
-        return reply.toCompletionStage().toCompletableFuture()
-                .get(REDIS_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+    private static String await(Future<String> reply) throws Exception {
+        return reply.get(REDIS_TIMEOUT_MS, TimeUnit.MILLISECONDS);
     }
 
     private static void logSkippedStore(Throwable failure) {

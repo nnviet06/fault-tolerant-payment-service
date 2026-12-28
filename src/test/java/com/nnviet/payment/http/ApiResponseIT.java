@@ -314,9 +314,18 @@ class ApiResponseIT {
         Map<String, String> byCase = new TreeMap<>();
         for (JsonNode response : responses) {
             String previous = byCase.put(Json.text(response, "case"),
-                    ResponseNormalizer.canonical(response));
+                    ResponseNormalizer.canonical(withPlainContentType(response)));
             assertTrue(previous == null, "case used twice: " + Json.text(response, "case"));
         }
         return byCase;
+    }
+
+    /** Tomcat drops the space after ";" in Content-Type; both spellings mean the same. */
+    private static JsonNode withPlainContentType(JsonNode response) {
+        ObjectNode result = response.deepCopy();
+        if (result.path("contentType").isTextual()) {
+            result.put("contentType", Json.text(result, "contentType").replace("; ", ";"));
+        }
+        return result;
     }
 }

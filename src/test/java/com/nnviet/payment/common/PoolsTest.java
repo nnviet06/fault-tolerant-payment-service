@@ -8,7 +8,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -46,24 +45,21 @@ class PoolsTest {
     }
 
     @Test
-    void drainRunsQueuedTasksAndRefusesNewOnes() throws Exception {
-        ExecutorService pool = Pools.queued("test", 1);
-        AtomicBoolean queuedRan = new AtomicBoolean();
+    void drainWaitsForTheRunningTaskAndRefusesNewOnes() throws Exception {
+        ExecutorService pool = Pools.unqueued("test", 1);
         block(pool);
-        pool.execute(() -> queuedRan.set(true));
 
-        assertFalse(Pools.drain(List.of(pool), 50), "the first task still runs");
+        assertFalse(Pools.drain(List.of(pool), 50), "the task still runs");
         assertThrows(RejectedExecutionException.class, () -> pool.execute(() -> { }));
 
         release.countDown();
         assertTrue(Pools.drain(List.of(pool), 5_000));
-        assertTrue(queuedRan.get());
     }
 
     @Test
     void drainSharesOneTimeLimitAndInterruptsNothing() throws Exception {
         List<ExecutorService> pools = List.of(
-                Pools.queued("a", 1), Pools.queued("b", 1), Pools.queued("c", 1));
+                Pools.unqueued("a", 1), Pools.unqueued("b", 1), Pools.unqueued("c", 1));
         AtomicInteger interrupted = new AtomicInteger();
         for (ExecutorService pool : pools) {
             block(pool, interrupted);

@@ -37,6 +37,12 @@ public record AppConfig(
         long kafkaRequestTimeoutMs,
         long kafkaDeliveryTimeoutMs) {
 
+    public AppConfig {
+        if (requestThreads < 1) {
+            throw new IllegalArgumentException("REQUEST_THREADS must be at least 1");
+        }
+    }
+
     public static AppConfig fromEnv() {
         return from(System.getenv());
     }
@@ -55,7 +61,7 @@ public record AppConfig(
                 envInt(vars, "HTTP_PORT", 8080),
                 // above DB_POOL_SIZE: a thread waiting for Redis holds no connection
                 envInt(vars, "REQUEST_THREADS", 32),
-                // plus closing time, under the 10 s docker stop allows before it kills
+                // Docker must wait longer than this before it kills: docker run --stop-timeout
                 envInt(vars, "SHUTDOWN_TIMEOUT_MS", 5_000),
                 envInt(vars, "RELAY_INTERVAL_MS", 250),
                 envInt(vars, "RELAY_BATCH_SIZE", 50),

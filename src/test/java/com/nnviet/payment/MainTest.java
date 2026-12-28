@@ -3,13 +3,15 @@ package com.nnviet.payment;
 import com.nnviet.payment.config.AppConfig;
 import com.nnviet.payment.testsupport.Json;
 import com.nnviet.payment.testsupport.TestDb;
-import io.vertx.core.Future;
-import io.vertx.core.Vertx;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ConfigurableApplicationContext;
 
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -19,7 +21,6 @@ import java.sql.Statement;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,12 +30,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Start and stop of the whole service; a deposit is kept running by locking its wallet row. */
-class MainVerticleTest {
+class MainTest {
 
     private static final int PORT = 8196;
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
-    private final Vertx vertx = Vertx.vertx();
+    private ConfigurableApplicationContext service;
     private Connection locker;
 
     @BeforeEach
@@ -49,18 +50,34 @@ class MainVerticleTest {
         if (locker != null) {
             locker.close();
         }
-        await(vertx.close(), 20);
+        if (service != null) {
+            service.close();
+        }
     }
 
     @Test
     void aTimerThatCannotStartFailsTheStart() {
         AppConfig config = AppConfig.from(Map.of("HTTP_PORT", String.valueOf(PORT),
-                "DB_POOL_SIZE", "1", "RELAY_INTERVAL_MS", "0"));
+                "DB_POOL_SIZE", "1", "SWEEP_INTERVAL_MS", "0"));
 
-        ExecutionException failure = assertThrows(ExecutionException.class,
-                () -> await(vertx.deployVerticle(new MainVerticle(config)), 30));
+        Exception failure = assertThrows(Exception.class, () -> Main.start(config));
 
         assertInstanceOf(IllegalArgumentException.class, failure.getCause());
+        assertThrows(ConnectException.class, () -> new Socket("localhost", PORT).close());
+        assertTrue(Thread.getAllStackTraces().keySet().stream()
+                .noneMatch(thread -> thread.getName().equals("timer")), "timer left running");
+    }
+
+    @Test
+    void springSettingsCannotOverrideAppConfig() throws Exception {
+        // a system property ranks above env vars such as SERVER_PORT
+        System.setProperty("server.port", "8189");
+        try {
+            start(300);
+            assertTrue(accepts());
+        } finally {
+            System.clearProperty("server.port");
+        }
     }
 
     @Test
@@ -68,20 +85,19 @@ class MainVerticleTest {
         start(20_000);
         CompletableFuture<HttpResponse<String>> deposit = depositOnALockedWallet();
 
-        Future<Void> stopped = vertx.close();
+        CompletableFuture<Void> stopped = CompletableFuture.runAsync(service::close);
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        int status;
-        do {
+        while (accepts()) {
             assertTrue(System.nanoTime() < deadline, "new requests must be refused");
-            status = send("GET", "/health", null).get(5, TimeUnit.SECONDS).statusCode();
-        } while (status != 503);
-        assertFalse(stopped.isComplete(), "must wait for the running deposit");
+            Thread.sleep(10);
+        }
+        assertFalse(stopped.isDone(), "must wait for the running deposit");
         assertFalse(deposit.isDone());
 
         locker.rollback();
 
         assertEquals(201, deposit.get(5, TimeUnit.SECONDS).statusCode());
-        await(stopped, 10);
+        stopped.get(10, TimeUnit.SECONDS);
         assertEquals(1, TestDb.queryLong("SELECT count(*) FROM wallets WHERE balance = 500"));
     }
 
@@ -90,12 +106,19 @@ class MainVerticleTest {
         start(300);
         CompletableFuture<HttpResponse<String>> deposit = depositOnALockedWallet();
 
-        await(vertx.close(), 10);
+        long start = System.nanoTime();
+        service.close();
+        long tookMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        assertTrue(tookMs < 4_000, "stop took " + tookMs + " ms");
         locker.rollback();
-        // however it ended, its transaction is over before the tables are checked
+        // Postgres may need a moment to see that the connection is gone
         deposit.handle((response, failure) -> null).get(10, TimeUnit.SECONDS);
-        assertEquals(0, TestDb.queryLong("SELECT count(*) FROM pg_locks l JOIN pg_class c "
-                + "ON c.oid = l.relation WHERE c.relname = 'wallets'"), "still running");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (TestDb.queryLong("SELECT count(*) FROM pg_locks l JOIN pg_class c "
+                + "ON c.oid = l.relation WHERE c.relname = 'wallets'") > 0) {
+            assertTrue(System.nanoTime() < deadline, "still running");
+            Thread.sleep(20);
+        }
 
         assertEquals(0, TestDb.queryLong("SELECT count(*) FROM ledger_entries"));
         assertEquals(0, TestDb.queryLong("SELECT count(*) FROM idempotency_keys"));
@@ -105,11 +128,15 @@ class MainVerticleTest {
     private void start(int shutdownTimeoutMs) throws Exception {
         AppConfig config = AppConfig.from(Map.of("HTTP_PORT", String.valueOf(PORT),
                 "SHUTDOWN_TIMEOUT_MS", String.valueOf(shutdownTimeoutMs)));
-        await(vertx.deployVerticle(new MainVerticle(config)), 30);
+        service = Main.start(config);
     }
 
-    private static void await(Future<?> future, int seconds) throws Exception {
-        future.toCompletionStage().toCompletableFuture().get(seconds, TimeUnit.SECONDS);
+    private static boolean accepts() {
+        try (Socket ignored = new Socket("localhost", PORT)) {
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private CompletableFuture<HttpResponse<String>> depositOnALockedWallet() throws Exception {

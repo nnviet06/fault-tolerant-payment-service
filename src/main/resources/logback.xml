@@ -6,7 +6,8 @@
   </appender>
 
   <logger name="com.zaxxer.hikari" level="WARN"/>
-  <logger name="io.vertx" level="INFO"/>
+  <!-- its warnings are one stack trace per request while Redis hangs -->
+  <logger name="io.lettuce" level="ERROR"/>
   <logger name="org.apache.kafka" level="WARN"/>
 
   <root level="INFO">

@@ -1,0 +1,31 @@
+# old-20w-r5
+date: 2026-12-28T03:06:54Z
+git: v1.0.0 (jar v1.0.0.jar; checked out: ad1e323)
+config: clients=32 wallets=20 BENCH_TIMING=false sampler=no measureSec=60
+synchronous_commit before=on after=on
+
+## LoadDriver
+== LoadDriver ==
+baseUrl=http://localhost:8080 levels=32 warmupSec=10 measureSec=60 cooldownSec=0 wallets=20 timings=false http=1.1
+started 2026-12-28T03:05:42.042874Z
+seeded 20 wallets @ 1e12 minor units each
+
+--- level: 32 clients ---
+MEASURE_START 2026-12-28T03:05:53.647579400Z
+MEASURE_END 2026-12-28T03:06:53.650254600Z
+clients=32 window=60.00s committed=44336 tps=738.9 non201=0 [none]
+
+
+== SWEEP SUMMARY ==
+| clients | window s | committed (201) | throughput tps | non-201 total | breakdown |
+|---|---|---|---|---|---|
+| 32 | 60.00 | 44336 | 738.9 | 0 | none |
+
+finished 2026-12-28T03:06:53.687447100Z
+
+## autovacuum inside the measure window (pg_stat_user_tables delta)
+holds              autovacuum +0  autoanalyze +0
+idempotency_keys   autovacuum +1  autoanalyze +1
+ledger_entries     autovacuum +1  autoanalyze +1
+outbox             autovacuum +1  autoanalyze +1
+wallets            autovacuum +1  autoanalyze +1

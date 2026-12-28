@@ -1,5 +1,7 @@
 package com.nnviet.payment.outbox;
 
+import com.nnviet.payment.common.Json;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -27,7 +29,7 @@ public class FileEventPublisher implements EventPublisher {
 
     @Override
     public synchronized void publish(OutboxEvent event) throws IOException {
-        Files.writeString(path, event.toJson().encode() + "\n", StandardCharsets.UTF_8,
+        Files.writeString(path, Json.write(event.toJson()) + "\n", StandardCharsets.UTF_8,
                 StandardOpenOption.CREATE, StandardOpenOption.APPEND);
     }
 }

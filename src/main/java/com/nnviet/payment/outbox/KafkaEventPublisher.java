@@ -1,5 +1,6 @@
 package com.nnviet.payment.outbox;
 
+import com.nnviet.payment.common.Json;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -35,7 +36,7 @@ public class KafkaEventPublisher implements EventPublisher, AutoCloseable {
     @Override
     public void publish(OutboxEvent event) throws Exception {
         ProducerRecord<String, String> record = new ProducerRecord<>(
-                topic, event.eventId().toString(), event.toJson().encode());
+                topic, event.eventId().toString(), Json.write(event.toJson()));
         try {
             producer.send(record).get();
         } catch (ExecutionException e) {
@@ -54,7 +55,7 @@ public class KafkaEventPublisher implements EventPublisher, AutoCloseable {
         return error;
     }
 
-    /** Bounded, since a plain close() waits forever for a dead broker. Blocking: keep off the event loop. */
+    /** Blocks up to 2 s; a plain close() waits forever for a dead broker. */
     @Override
     public void close() {
         producer.close(CLOSE_WAIT);

@@ -3,83 +3,52 @@
   xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.2.1</version>
+    <relativePath/>
+  </parent>
+
   <groupId>com.nnviet.payment</groupId>
   <artifactId>fault-tolerant-payment-service</artifactId>
-  <version>1.0.0</version>
+  <version>2.0.0</version>
 
   <name>fault-tolerant-payment-service</name>
 
+  <!-- Library and plugin versions come from the Spring Boot parent -->
   <properties>
-    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <maven.compiler.release>17</maven.compiler.release>
-    <vertx.version>4.5.27</vertx.version>
-    <logback.version>1.5.32</logback.version>
-    <postgresql.version>42.7.5</postgresql.version>
-    <hikaricp.version>6.2.1</hikaricp.version>
-    <kafka.version>4.4.0</kafka.version>
+    <java.version>17</java.version>
     <main.class>com.nnviet.payment.Main</main.class>
   </properties>
 
-  <dependencyManagement>
-    <dependencies>
-      <dependency>
-        <groupId>org.junit</groupId>
-        <artifactId>junit-bom</artifactId>
-        <version>5.11.0</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
-      <dependency>
-        <groupId>io.vertx</groupId>
-        <artifactId>vertx-stack-depchain</artifactId>
-        <version>${vertx.version}</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
-    </dependencies>
-  </dependencyManagement>
-
   <dependencies>
-    <!-- Vert.x: HTTP server, timers and JSON (versions come from the BOM above) -->
+    <!-- Spring MVC on Tomcat, Jackson 3 and Logback -->
     <dependency>
-      <groupId>io.vertx</groupId>
-      <artifactId>vertx-core</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>io.vertx</groupId>
-      <artifactId>vertx-web</artifactId>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-webmvc</artifactId>
     </dependency>
 
     <!-- Redis client: idempotency cache only; correctness lives in Postgres -->
     <dependency>
-      <groupId>io.vertx</groupId>
-      <artifactId>vertx-redis-client</artifactId>
+      <groupId>io.lettuce</groupId>
+      <artifactId>lettuce-core</artifactId>
     </dependency>
 
-    <!-- Blocking JDBC, on purpose: no reactive pg-client -->
+    <!-- Plain JDBC, on purpose: Tx is the only transaction boundary -->
     <dependency>
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
-      <version>${postgresql.version}</version>
     </dependency>
     <dependency>
       <groupId>com.zaxxer</groupId>
       <artifactId>HikariCP</artifactId>
-      <version>${hikaricp.version}</version>
     </dependency>
 
     <!-- Plain Kafka client, not a framework wrapper: the publisher stays framework-free -->
     <dependency>
       <groupId>org.apache.kafka</groupId>
       <artifactId>kafka-clients</artifactId>
-      <version>${kafka.version}</version>
-    </dependency>
-
-    <!-- Logging: Logback implementation (brings SLF4J API and logback-core) -->
-    <dependency>
-      <groupId>ch.qos.logback</groupId>
-      <artifactId>logback-classic</artifactId>
-      <version>${logback.version}</version>
     </dependency>
 
     <!-- Tests -->
@@ -98,48 +67,13 @@
 
   <build>
     <plugins>
+      <!-- Runnable jar, also launched and killed as a real process by the torture suite -->
       <plugin>
-        <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.13.0</version>
-      </plugin>
-      <!-- Unit tests (*Test) only; *TortureIT runs under the torture profile -->
-      <plugin>
-        <artifactId>maven-surefire-plugin</artifactId>
-        <version>3.3.0</version>
-      </plugin>
-      <!-- Runnable fat jar, also launched and killed as a real process by the torture suite -->
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-shade-plugin</artifactId>
-        <version>3.6.0</version>
-        <executions>
-          <execution>
-            <phase>package</phase>
-            <goals>
-              <goal>shade</goal>
-            </goals>
-            <configuration>
-              <dependencyReducedPomLocation>${project.build.directory}/dependency-reduced-pom.xml</dependencyReducedPomLocation>
-              <transformers>
-                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                  <mainClass>${main.class}</mainClass>
-                </transformer>
-                <!-- Vert.x and SLF4J discover implementations via ServiceLoader -->
-                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
-              </transformers>
-              <filters>
-                <filter>
-                  <artifact>*:*</artifact>
-                  <excludes>
-                    <exclude>META-INF/*.SF</exclude>
-                    <exclude>META-INF/*.DSA</exclude>
-                    <exclude>META-INF/*.RSA</exclude>
-                  </excludes>
-                </filter>
-              </filters>
-            </configuration>
-          </execution>
-        </executions>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <mainClass>${main.class}</mainClass>
+        </configuration>
       </plugin>
     </plugins>
   </build>
@@ -153,11 +87,11 @@
         <plugins>
           <plugin>
             <artifactId>maven-failsafe-plugin</artifactId>
-            <version>3.3.0</version>
             <configuration>
               <includes>
                 <include>**/*TortureIT.java</include>
                 <include>**/ApiResponseIT.java</include>
+                <include>**/V1DataIT.java</include>
               </includes>
               <systemPropertyVariables>
                 <torture.jar>${project.build.directory}/${project.build.finalName}.jar</torture.jar>

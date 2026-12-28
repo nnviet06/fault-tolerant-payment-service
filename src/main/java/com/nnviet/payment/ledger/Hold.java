@@ -1,6 +1,7 @@
 package com.nnviet.payment.ledger;
 
-import io.vertx.core.json.JsonObject;
+import com.nnviet.payment.common.Json;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -15,8 +16,8 @@ public record Hold(UUID id, UUID walletId, long amount, String status, Instant e
     public static final String ROLLED_BACK = "ROLLED_BACK";
     public static final String EXPIRED = "EXPIRED";
 
-    public JsonObject toJson() {
-        return new JsonObject()
+    public ObjectNode toJson() {
+        return Json.object()
                 .put("id", id.toString())
                 .put("walletId", walletId.toString())
                 .put("amount", amount)

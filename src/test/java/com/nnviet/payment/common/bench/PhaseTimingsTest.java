@@ -1,8 +1,8 @@
 package com.nnviet.payment.common.bench;
 
 import com.nnviet.payment.common.bench.PhaseTimings.Mark;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -33,17 +33,17 @@ class PhaseTimingsTest {
         t.clear();
     }
 
-    private static double stat(JsonObject snap, String phase, String stat) {
-        return snap.getJsonObject("phases").getJsonObject(phase).getDouble(stat);
+    private static double stat(ObjectNode snap, String phase, String stat) {
+        return snap.get("phases").get(phase).get(stat).doubleValue();
     }
 
     @Test
     void disabledRecordsNothing() {
         PhaseTimings t = new PhaseTimings(false, 10, System::nanoTime);
         fullTransfer(t);
-        JsonObject snap = t.snapshot();
-        assertFalse(snap.getBoolean("enabled"));
-        assertEquals(0, snap.getInteger("samples"));
+        ObjectNode snap = t.snapshot();
+        assertFalse(snap.get("enabled").booleanValue());
+        assertEquals(0, snap.get("samples").intValue());
     }
 
     @Test
@@ -52,8 +52,8 @@ class PhaseTimingsTest {
         PhaseTimings t = new PhaseTimings(true, 10, clock::read);
         t.reset();
         fullTransfer(t);
-        JsonObject snap = t.snapshot();
-        assertEquals(1, snap.getInteger("samples"));
+        ObjectNode snap = t.snapshot();
+        assertEquals(1, snap.get("samples").intValue());
         // consecutive marks are 1 µs apart
         assertEquals(1.0, stat(snap, "W_conn", "mean_us"));
         assertEquals(1.0, stat(snap, "W_row", "mean_us"));
@@ -71,7 +71,7 @@ class PhaseTimingsTest {
         t.mark(Mark.COMMIT_END);
         t.recordIfComplete();
         t.clear();
-        assertEquals(0, t.snapshot().getInteger("samples"));
+        assertEquals(0, t.snapshot().get("samples").intValue());
     }
 
     @Test
@@ -88,7 +88,7 @@ class PhaseTimingsTest {
         t.mark(Mark.COMMIT_END);
         t.recordIfComplete();
         t.clear();
-        assertEquals(0, t.snapshot().getInteger("samples"));
+        assertEquals(0, t.snapshot().get("samples").intValue());
     }
 
     @Test
@@ -109,9 +109,9 @@ class PhaseTimingsTest {
         fullTransfer(t);
         fullTransfer(t);
         fullTransfer(t);
-        JsonObject snap = t.snapshot();
-        assertEquals(2, snap.getInteger("samples"));
-        assertEquals(1, snap.getLong("dropped"));
+        ObjectNode snap = t.snapshot();
+        assertEquals(2, snap.get("samples").intValue());
+        assertEquals(1, snap.get("dropped").longValue());
     }
 
     @Test
@@ -119,6 +119,6 @@ class PhaseTimingsTest {
         PhaseTimings t = new PhaseTimings(true, 10, new StepClock()::read);
         fullTransfer(t);
         t.reset();
-        assertEquals(0, t.snapshot().getInteger("samples"));
+        assertEquals(0, t.snapshot().get("samples").intValue());
     }
 }

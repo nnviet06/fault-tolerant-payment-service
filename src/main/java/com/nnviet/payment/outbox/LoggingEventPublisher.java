@@ -1,5 +1,6 @@
 package com.nnviet.payment.outbox;
 
+import com.nnviet.payment.common.Json;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -10,6 +11,6 @@ public class LoggingEventPublisher implements EventPublisher {
 
     @Override
     public void publish(OutboxEvent event) {
-        log.info("event published: {}", event.toJson().encode());
+        log.info("event published: {}", Json.write(event.toJson()));
     }
 }

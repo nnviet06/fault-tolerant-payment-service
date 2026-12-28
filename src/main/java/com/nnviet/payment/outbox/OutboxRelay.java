@@ -1,10 +1,10 @@
 package com.nnviet.payment.outbox;
 
+import com.nnviet.payment.common.Json;
 import com.nnviet.payment.common.Pools;
 import com.nnviet.payment.common.chaos.Chaos;
 import com.nnviet.payment.common.db.Tx;
 import com.nnviet.payment.common.id.Ids;
-import io.vertx.core.json.JsonObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -139,7 +139,7 @@ public class OutboxRelay {
     /** Publishes on its own pool and stops waiting after the timeout. */
     private void publishBounded(OutboxRepository.PendingEvent p) throws Exception {
         OutboxEvent event = new OutboxEvent(
-                p.eventId(), p.eventType(), new JsonObject(p.payloadJson()));
+                p.eventId(), p.eventType(), Json.parse(p.payloadJson()));
         Future<?> sent = publishThreads.submit(() -> {
             publisher.publish(event);
             return null;

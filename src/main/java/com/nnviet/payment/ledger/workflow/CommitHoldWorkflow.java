@@ -1,5 +1,6 @@
 package com.nnviet.payment.ledger.workflow;
 
+import com.nnviet.payment.common.Json;
 import com.nnviet.payment.common.errors.HoldNotActiveException;
 import com.nnviet.payment.common.errors.ValidationException;
 import com.nnviet.payment.ledger.Hold;
@@ -10,7 +11,7 @@ import com.nnviet.payment.ledger.task.SettleHoldTask;
 import com.nnviet.payment.outbox.OutboxWriter;
 import com.nnviet.payment.wallet.Wallet;
 import com.nnviet.payment.wallet.WalletRepository;
-import io.vertx.core.json.JsonObject;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -38,7 +39,7 @@ public class CommitHoldWorkflow {
         this.outbox = outbox;
     }
 
-    public JsonObject run(Connection conn, UUID holdId, UUID destinationWalletId, String idemKey)
+    public ObjectNode run(Connection conn, UUID holdId, UUID destinationWalletId, String idemKey)
             throws SQLException {
         Hold hold = holds.findById(conn, holdId)
                 .orElseThrow(() -> new HoldNotActiveException(holdId));
@@ -64,8 +65,8 @@ public class CommitHoldWorkflow {
         LedgerEntry entry = appendEntry.append(conn, LedgerEntry.HOLD_COMMIT,
                 source, destination, hold.amount(), holdId, idemKey);
         outbox.write(conn, "hold.committed", entry.toJson());
-        return new JsonObject()
-                .put("entry", entry.toJson())
+        return Json.object()
+                .set("entry", entry.toJson())
                 .put("holdId", holdId.toString());
     }
 }

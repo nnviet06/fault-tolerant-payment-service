@@ -26,7 +26,6 @@ public class Tx {
 
     /**
      * Runs the block, then commits; anything it throws rolls everything back and is rethrown.
-     * Blocks the calling thread, so never call it on the event loop.
      */
     public <T> T inTx(TxBlock<T> block) throws Exception {
         PhaseTimings timings = PhaseTimings.global(); // no-op unless BENCH_TIMING=true

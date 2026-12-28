@@ -8,33 +8,45 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class MoneyTest {
 
+    /** Reads the amount the way a request does. */
+    private static long amount(String json) {
+        return Money.requireAmount(Json.parse("{\"amount\":" + json + "}").get("amount"));
+    }
+
     @Test
     void acceptsIntegerAndLongMinorUnits() {
-        assertEquals(100L, Money.requireAmount(100));
-        assertEquals(9_000_000_000L, Money.requireAmount(9_000_000_000L));
+        assertEquals(100L, amount("100"));
+        assertEquals(9_000_000_000L, amount("9000000000"));
     }
 
     @Test
     void rejectsMissingAmount() {
         assertThrows(ValidationException.class, () -> Money.requireAmount(null));
+        assertThrows(ValidationException.class, () -> amount("null"));
     }
 
     @Test
     void rejectsFractionalAmounts() {
-        // Vert.x parses 10.5 as Double - any floating point near money is a bug
-        assertThrows(ValidationException.class, () -> Money.requireAmount(10.5d));
-        assertThrows(ValidationException.class, () -> Money.requireAmount(10.0d));
+        assertThrows(ValidationException.class, () -> amount("10.5"));
+        assertThrows(ValidationException.class, () -> amount("10.0"));
+        assertThrows(ValidationException.class, () -> amount("1e3"));
     }
 
     @Test
     void rejectsNonNumericAmounts() {
-        assertThrows(ValidationException.class, () -> Money.requireAmount("100"));
+        assertThrows(ValidationException.class, () -> amount("\"100\""));
+    }
+
+    @Test
+    void rejectsAmountsAbove64Bits() {
+        assertEquals(Long.MAX_VALUE, amount("9223372036854775807"));
+        assertThrows(ValidationException.class, () -> amount("9223372036854775808"));
     }
 
     @Test
     void rejectsZeroAndNegative() {
-        assertThrows(ValidationException.class, () -> Money.requireAmount(0));
-        assertThrows(ValidationException.class, () -> Money.requireAmount(-5));
+        assertThrows(ValidationException.class, () -> amount("0"));
+        assertThrows(ValidationException.class, () -> amount("-5"));
     }
 
     @Test

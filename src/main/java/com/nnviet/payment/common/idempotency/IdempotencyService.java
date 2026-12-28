@@ -3,7 +3,7 @@ package com.nnviet.payment.common.idempotency;
 import com.nnviet.payment.common.chaos.Chaos;
 import com.nnviet.payment.common.db.Tx;
 import com.nnviet.payment.common.errors.IdempotencyKeyReuseException;
-import io.vertx.core.json.JsonObject;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Runs each money workflow at most once per idempotency key; Postgres decides, Redis caches.
@@ -11,7 +11,7 @@ import io.vertx.core.json.JsonObject;
  */
 public class IdempotencyService {
 
-    public record IdemOutcome(int status, JsonObject body, boolean replayed) {
+    public record IdemOutcome(int status, ObjectNode body, boolean replayed) {
     }
 
     private final Tx tx;
@@ -29,7 +29,7 @@ public class IdempotencyService {
      * rejected (422). Failed work stores nothing, so its retry runs again.
      */
     public IdemOutcome execute(String idemKey, String requestHash, int successStatus,
-                               Tx.TxBlock<JsonObject> work) throws Exception {
+                               Tx.TxBlock<ObjectNode> work) throws Exception {
         IdempotencyCache.CachedResponse cached = cache.lookup(idemKey);
         if (cached != null) {
             if (!cached.requestHash().equals(requestHash)) {
@@ -49,7 +49,7 @@ public class IdempotencyService {
     // A concurrent duplicate waits on the key's unique index until the first commits, then replays.
     private IdemOutcome executeAgainstPostgres(String idemKey, String requestHash,
                                                int successStatus,
-                                               Tx.TxBlock<JsonObject> work) throws Exception {
+                                               Tx.TxBlock<ObjectNode> work) throws Exception {
         return tx.inTx(conn -> {
             boolean claimed = repository.claim(conn, idemKey, requestHash);
             if (!claimed) {
@@ -66,7 +66,7 @@ public class IdempotencyService {
                 }
                 return new IdemOutcome(stored.status(), stored.body(), true);
             }
-            JsonObject body = work.run(conn);
+            ObjectNode body = work.run(conn);
             repository.storeResponse(conn, idemKey, successStatus, body);
             return new IdemOutcome(successStatus, body, false);
         });

@@ -1,10 +1,11 @@
 package com.nnviet.payment.ledger;
 
 import com.nnviet.payment.common.Hashes;
+import com.nnviet.payment.common.Json;
 import com.nnviet.payment.common.Money;
 import com.nnviet.payment.wallet.ChainHead;
 import com.nnviet.payment.wallet.Wallet;
-import io.vertx.core.json.JsonObject;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -174,8 +175,8 @@ public class LedgerRepository {
                     walletId, reason);
         }
 
-        public JsonObject toJson() {
-            JsonObject json = new JsonObject()
+        public ObjectNode toJson() {
+            ObjectNode json = Json.object()
                     .put("valid", valid)
                     .put("checkedCount", checkedCount)
                     .put("walletsChecked", walletsChecked);

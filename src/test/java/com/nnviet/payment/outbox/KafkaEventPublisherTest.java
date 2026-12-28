@@ -1,6 +1,6 @@
 package com.nnviet.payment.outbox;
 
-import io.vertx.core.json.JsonObject;
+import com.nnviet.payment.common.Json;
 import org.apache.kafka.clients.producer.Callback;
 import org.apache.kafka.clients.producer.MockProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -59,7 +59,8 @@ class KafkaEventPublisherTest {
         ProducerRecord<String, String> record = producer.history().get(0);
         assertEquals(TOPIC, record.topic());
         assertEquals(event.eventId().toString(), record.key());
-        assertEquals(event.toJson(), new JsonObject(record.value()));
+        assertEquals("{\"eventId\":\"" + event.eventId()
+                + "\",\"eventType\":\"DEPOSIT\",\"payload\":{\"amount\":1000}}", record.value());
     }
 
     @Test
@@ -141,7 +142,7 @@ class KafkaEventPublisherTest {
 
     private static OutboxEvent event() {
         return new OutboxEvent(UUID.randomUUID(), "DEPOSIT",
-                new JsonObject().put("amount", 1_000));
+                Json.object().put("amount", 1_000));
     }
 
     /** MockProducer that remembers which thread called send(). */

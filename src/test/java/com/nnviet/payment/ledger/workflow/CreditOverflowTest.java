@@ -12,11 +12,11 @@ import com.nnviet.payment.outbox.OutboxWriter;
 import com.nnviet.payment.testsupport.TestDb;
 import com.nnviet.payment.wallet.Wallet;
 import com.nnviet.payment.wallet.WalletRepository;
-import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -90,10 +90,10 @@ class CreditOverflowTest {
             wallets.insert(conn, new Wallet(target, "target", NEAR_MAX, 0));
             conn.commit();
 
-            JsonObject result = deposit.run(conn, target, 5, "dep-to-max");
+            ObjectNode result = deposit.run(conn, target, 5, "dep-to-max");
             conn.commit();
 
-            assertEquals(Long.MAX_VALUE, result.getLong("balanceAfter"));
+            assertEquals(Long.MAX_VALUE, result.get("balanceAfter").longValue());
             assertEquals(Long.MAX_VALUE, wallets.lockById(conn, target).balance());
             assertEquals(1, count(conn, "ledger_entries"));
             conn.commit();
@@ -133,7 +133,7 @@ class CreditOverflowTest {
             wallets.insert(conn, new Wallet(source, "source", 100, 0));
             wallets.insert(conn, new Wallet(target, "target", NEAR_MAX, 0));
             UUID holdId = UUID.fromString(hold.run(conn, source, 10, 60, "hold-create")
-                    .getJsonObject("hold").getString("id"));
+                    .get("hold").get("id").stringValue());
             conn.commit();
             long outboxBefore = count(conn, "outbox");
 

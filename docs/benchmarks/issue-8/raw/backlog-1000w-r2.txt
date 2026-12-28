@@ -1,0 +1,31 @@
+jar: bb50382
+started: 2026-12-28T05:33:13Z
+openjdk version "21.0.10" 2026-01-20 LTS
+OpenJDK Runtime Environment Temurin-21.0.10+7 (build 21.0.10+7-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.10+7 (build 21.0.10+7-LTS, mixed mode, sharing)
+config: mode=backlog holds=10000 wallets=1000 clients=32 warmupSec=10 measureSec=60 http=1.1
+postgres: synchronous_commit=on
+service: using Java 21.0.10
+service: relay every 250 ms, hold sweep every 2000000000 ms (batch 100)
+service: using Java 21.0.10
+service: relay every 250 ms, hold sweep every 1000 ms (batch 100)
+--- level: 32 clients ---
+MEASURE_START 2026-12-28T05:33:46.981254300Z
+MEASURE_END 2026-12-28T05:34:46.999135Z
+clients=32 window=60.02s committed=101764 tps=1695.6 non201=0 [none]
+
+holds left at the end of the window: 6953
+SETTLED TWICE 0
+CHECK ok      no hold was settled twice
+CHECK ok      every settled hold has its event and no other hold has one
+CHECK ok      held money matches the active holds
+CHECK ok      balances match the ledger
+transfers after the window: committed=227314 failed=0
+CHECK ok      all holds were cleared within 15 minutes
+CHECK ok      holds were left during the whole window
+CHECK ok      transfers kept running until the holds were cleared
+CLEARED holds=10000 seconds=249.0
+SWEEPS count=100 medianMs=1171 maxMs=10603 over1s=99 skippedTicks=148
+SPEED holdsPerSecond=40.3 whileSweeping=58.6
+sweep times in ms: [8299, 1575, 1690, 1107, 993, 1116, 1127, 1108, 1043, 1182, 1146, 1172, 1134, 1152, 1104, 1057, 1032, 1249, 1099, 1164, 1130, 1178, 1407, 1127, 1071, 1208, 1180, 1212, 1116, 1125, 8484, 2340, 1177, 1170, 1267, 1187, 1678, 1140, 1255, 1280, 1176, 1267, 1277, 1921, 1235, 3226, 7769, 1533, 1172, 1160, 1186, 1208, 1153, 1208, 1178, 1119, 1161, 1165, 1175, 1156, 1097, 1098, 3221, 7902, 1134, 1186, 1137, 1146, 1171, 1205, 1158, 1159, 1069, 1515, 1515, 1174, 3978, 7189, 1060, 1040, 1124, 1166, 1108, 1013, 1562, 1083, 1220, 1201, 1209, 1176, 1059, 1187, 10603, 1053, 1177, 1170, 1087, 1150, 1164, 1137]
+RUN OK

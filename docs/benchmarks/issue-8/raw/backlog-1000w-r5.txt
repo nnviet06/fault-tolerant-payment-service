@@ -1,0 +1,31 @@
+jar: bb50382
+started: 2026-12-28T06:25:33Z
+openjdk version "21.0.10" 2026-01-20 LTS
+OpenJDK Runtime Environment Temurin-21.0.10+7 (build 21.0.10+7-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.10+7 (build 21.0.10+7-LTS, mixed mode, sharing)
+config: mode=backlog holds=10000 wallets=1000 clients=32 warmupSec=10 measureSec=60 http=1.1
+postgres: synchronous_commit=on
+service: using Java 21.0.10
+service: relay every 250 ms, hold sweep every 2000000000 ms (batch 100)
+service: using Java 21.0.10
+service: relay every 250 ms, hold sweep every 1000 ms (batch 100)
+--- level: 32 clients ---
+MEASURE_START 2026-12-28T06:26:07.754564400Z
+MEASURE_END 2026-12-28T06:27:07.760992200Z
+clients=32 window=60.01s committed=85745 tps=1428.9 non201=0 [none]
+
+holds left at the end of the window: 7002
+SETTLED TWICE 0
+CHECK ok      no hold was settled twice
+CHECK ok      every settled hold has its event and no other hold has one
+CHECK ok      held money matches the active holds
+CHECK ok      balances match the ledger
+transfers after the window: committed=225869 failed=0
+CHECK ok      all holds were cleared within 15 minutes
+CHECK ok      holds were left during the whole window
+CHECK ok      transfers kept running until the holds were cleared
+CLEARED holds=10000 seconds=240.0
+SWEEPS count=100 medianMs=1216 maxMs=9846 over1s=96 skippedTicks=139
+SPEED holdsPerSecond=41.8 whileSweeping=58.8
+sweep times in ms: [2593, 1776, 1728, 1378, 1395, 1463, 1876, 1487, 1492, 1488, 1480, 1527, 1520, 1476, 1641, 1474, 1525, 1454, 1473, 2243, 4246, 6291, 1101, 1188, 1198, 1174, 1044, 1221, 1249, 1153, 1201, 1197, 1142, 1266, 1236, 1227, 1044, 1234, 9846, 1024, 1099, 1545, 1069, 1148, 1099, 1204, 1123, 1195, 1109, 1176, 1219, 1971, 1466, 6775, 2856, 879, 1032, 957, 1218, 1003, 1003, 1144, 966, 1014, 1124, 1126, 1445, 1181, 1146, 3002, 8588, 1192, 1208, 1067, 1918, 1131, 1200, 1062, 1171, 1172, 1163, 1319, 1215, 4425, 5440, 1876, 1077, 1096, 973, 1130, 1199, 1197, 2149, 1614, 1276, 1289, 1242, 1308, 1112, 1131]
+RUN OK

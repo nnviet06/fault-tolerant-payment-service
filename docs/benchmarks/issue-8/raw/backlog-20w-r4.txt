@@ -1,0 +1,31 @@
+jar: bb50382
+started: 2026-12-28T06:01:49Z
+openjdk version "21.0.10" 2026-01-20 LTS
+OpenJDK Runtime Environment Temurin-21.0.10+7 (build 21.0.10+7-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.10+7 (build 21.0.10+7-LTS, mixed mode, sharing)
+config: mode=backlog holds=10000 wallets=20 clients=32 warmupSec=10 measureSec=60 http=1.1
+postgres: synchronous_commit=on
+service: using Java 21.0.10
+service: relay every 250 ms, hold sweep every 2000000000 ms (batch 100)
+service: using Java 21.0.10
+service: relay every 250 ms, hold sweep every 1000 ms (batch 100)
+--- level: 32 clients ---
+MEASURE_START 2026-12-28T06:02:14.956321800Z
+MEASURE_END 2026-12-28T06:03:14.959446100Z
+clients=32 window=60.00s committed=45418 tps=756.9 non201=0 [none]
+
+holds left at the end of the window: 7952
+SETTLED TWICE 0
+CHECK ok      no hold was settled twice
+CHECK ok      every settled hold has its event and no other hold has one
+CHECK ok      held money matches the active holds
+CHECK ok      balances match the ledger
+transfers after the window: committed=211073 failed=0
+CHECK ok      all holds were cleared within 15 minutes
+CHECK ok      holds were left during the whole window
+CHECK ok      transfers kept running until the holds were cleared
+CLEARED holds=10000 seconds=382.1
+SWEEPS count=100 medianMs=2239 maxMs=13392 over1s=100 skippedTicks=280
+SPEED holdsPerSecond=26.3 whileSweeping=31.9
+sweep times in ms: [10534, 2404, 2073, 1848, 1459, 2000, 1758, 1817, 1729, 1473, 2121, 2147, 1797, 2286, 2004, 1740, 2895, 11013, 1995, 1899, 2146, 2237, 2359, 1846, 2372, 2039, 2194, 1984, 12480, 2422, 2252, 2327, 2149, 2265, 2018, 2218, 2222, 1926, 3667, 10311, 2395, 2370, 2184, 2095, 1744, 2223, 2291, 2406, 2784, 12190, 2315, 2192, 2129, 2564, 2238, 2423, 2162, 2119, 2480, 12192, 2301, 2371, 3036, 2243, 2321, 1997, 2330, 2174, 2142, 11058, 2399, 2199, 2369, 2317, 2245, 2081, 2299, 2301, 2171, 13392, 2240, 2348, 1817, 2354, 2226, 2217, 2386, 11701, 2110, 2058, 2272, 2131, 2402, 2481, 2894, 2233, 5072, 6825, 2186, 2167]
+RUN OK

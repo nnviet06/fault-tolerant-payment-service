@@ -51,23 +51,24 @@ class IdempotencyServiceTest {
 
     @Test
     void theResponseDoesNotWaitForTheCacheStore() throws Exception {
-        // lookups miss at once; the store never answers
-        IdempotencyService service = service(command ->
-                command.equals("GET") ? FakeRedis.MISS : null);
-
         // the best of several runs, so a slow machine cannot look like a wait for Redis
         long bestMs = Long.MAX_VALUE;
         for (int i = 0; i < 10; i++) {
+            // lookups miss at once, the store never answers; a new connection every time,
+            // because a store without an answer also holds up the next lookup
+            IdempotencyService service = service(command ->
+                    command.equals("GET") ? FakeRedis.MISS : null);
             long start = System.nanoTime();
             assertTimeoutPreemptively(LIMIT, () -> execute(service));
             bestMs = Math.min(bestMs, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+
+            long deadline = System.nanoTime() + LIMIT.toNanos();
+            while (!redis.received.contains("SET")) {
+                assertTrue(System.nanoTime() < deadline, "the store must have been sent");
+                Thread.sleep(1);
+            }
         }
 
-        long deadline = System.nanoTime() + LIMIT.toNanos();
-        while (redis.received.stream().filter("SET"::equals).count() < 10) {
-            assertTrue(System.nanoTime() < deadline, "every store must have been sent");
-            Thread.sleep(10);
-        }
         assertTrue(bestMs < 200, "must not wait for Redis, took " + bestMs + " ms");
     }
 

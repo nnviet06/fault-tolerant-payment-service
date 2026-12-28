@@ -1,0 +1,31 @@
+jar: bb50382
+started: 2026-12-28T05:02:11Z
+openjdk version "21.0.10" 2026-01-20 LTS
+OpenJDK Runtime Environment Temurin-21.0.10+7 (build 21.0.10+7-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.10+7 (build 21.0.10+7-LTS, mixed mode, sharing)
+config: mode=fast holds=10000 wallets=20 clients=32 warmupSec=10 measureSec=60 http=1.1
+postgres: synchronous_commit=on
+service: using Java 21.0.10
+service: relay every 250 ms, hold sweep every 2000000000 ms (batch 100)
+service: using Java 21.0.10
+service: relay every 250 ms, hold sweep every 1000 ms (batch 1000)
+--- level: 32 clients ---
+MEASURE_START 2026-12-28T05:02:37.152934500Z
+MEASURE_END 2026-12-28T05:03:37.156726700Z
+clients=32 window=60.00s committed=44759 tps=745.9 non201=0 [none]
+
+holds left at the end of the window: 7531
+SETTLED TWICE 0
+CHECK ok      no hold was settled twice
+CHECK ok      every settled hold has its event and no other hold has one
+CHECK ok      held money matches the active holds
+CHECK ok      balances match the ledger
+transfers after the window: committed=160807 failed=0
+CHECK ok      all holds were cleared within 15 minutes
+CHECK ok      holds were left during the whole window
+CHECK ok      transfers kept running until the holds were cleared
+CLEARED holds=10000 seconds=316.5
+SWEEPS count=10 medianMs=31881 maxMs=33672 over1s=10 skippedTicks=273
+SPEED holdsPerSecond=31.7 whileSweeping=32.3
+sweep times in ms: [26032, 31352, 32105, 32219, 25373, 30300, 33352, 31658, 33502, 33672]
+RUN OK

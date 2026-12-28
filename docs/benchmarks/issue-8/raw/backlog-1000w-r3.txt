@@ -1,0 +1,31 @@
+jar: bb50382
+started: 2026-12-28T05:54:33Z
+openjdk version "21.0.10" 2026-01-20 LTS
+OpenJDK Runtime Environment Temurin-21.0.10+7 (build 21.0.10+7-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.10+7 (build 21.0.10+7-LTS, mixed mode, sharing)
+config: mode=backlog holds=10000 wallets=1000 clients=32 warmupSec=10 measureSec=60 http=1.1
+postgres: synchronous_commit=on
+service: using Java 21.0.10
+service: relay every 250 ms, hold sweep every 2000000000 ms (batch 100)
+service: using Java 21.0.10
+service: relay every 250 ms, hold sweep every 1000 ms (batch 100)
+--- level: 32 clients ---
+MEASURE_START 2026-12-28T05:55:03.730230900Z
+MEASURE_END 2026-12-28T05:56:03.739710900Z
+clients=32 window=60.01s committed=99654 tps=1660.6 non201=0 [none]
+
+holds left at the end of the window: 6897
+SETTLED TWICE 0
+CHECK ok      no hold was settled twice
+CHECK ok      every settled hold has its event and no other hold has one
+CHECK ok      held money matches the active holds
+CHECK ok      balances match the ledger
+transfers after the window: committed=219309 failed=0
+CHECK ok      all holds were cleared within 15 minutes
+CHECK ok      holds were left during the whole window
+CHECK ok      transfers kept running until the holds were cleared
+CLEARED holds=10000 seconds=249.3
+SWEEPS count=100 medianMs=1263 maxMs=8868 over1s=100 skippedTicks=148
+SPEED holdsPerSecond=40.3 whileSweeping=56.2
+sweep times in ms: [7767, 1993, 1721, 1354, 1457, 1437, 1636, 1522, 1558, 1537, 1549, 1448, 1522, 1595, 1553, 1512, 1453, 1601, 1478, 1261, 1125, 1344, 1184, 1149, 1221, 1243, 1139, 1212, 1304, 1315, 1195, 8143, 2604, 1225, 1358, 1142, 1084, 1305, 1143, 1106, 1426, 1217, 1309, 1296, 1265, 3064, 5466, 4421, 1140, 1125, 1181, 1364, 1108, 1250, 1112, 1128, 1194, 1103, 1317, 1115, 1205, 8868, 1175, 1198, 1298, 1211, 1310, 1215, 1944, 1557, 1142, 1143, 1328, 1261, 1206, 1116, 1119, 6023, 4874, 1232, 1211, 1192, 1196, 1248, 1289, 1195, 1242, 1312, 1405, 1203, 1486, 6728, 4272, 1239, 1282, 1121, 1255, 1250, 1238, 1189]
+RUN OK

@@ -1,0 +1,31 @@
+jar: bb50382
+started: 2026-12-28T05:40:44Z
+openjdk version "21.0.10" 2026-01-20 LTS
+OpenJDK Runtime Environment Temurin-21.0.10+7 (build 21.0.10+7-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.10+7 (build 21.0.10+7-LTS, mixed mode, sharing)
+config: mode=backlog holds=10000 wallets=20 clients=32 warmupSec=10 measureSec=60 http=1.1
+postgres: synchronous_commit=on
+service: using Java 21.0.10
+service: relay every 250 ms, hold sweep every 2000000000 ms (batch 100)
+service: using Java 21.0.10
+service: relay every 250 ms, hold sweep every 1000 ms (batch 100)
+--- level: 32 clients ---
+MEASURE_START 2026-12-28T05:41:15.824237500Z
+MEASURE_END 2026-12-28T05:42:15.830261400Z
+clients=32 window=60.01s committed=45296 tps=754.9 non201=0 [none]
+
+holds left at the end of the window: 7697
+SETTLED TWICE 0
+CHECK ok      no hold was settled twice
+CHECK ok      every settled hold has its event and no other hold has one
+CHECK ok      held money matches the active holds
+CHECK ok      balances match the ledger
+transfers after the window: committed=200013 failed=0
+CHECK ok      all holds were cleared within 15 minutes
+CHECK ok      holds were left during the whole window
+CHECK ok      transfers kept running until the holds were cleared
+CLEARED holds=10000 seconds=363.3
+SWEEPS count=100 medianMs=2306 maxMs=12441 over1s=100 skippedTicks=261
+SPEED holdsPerSecond=27.6 whileSweeping=33.3
+sweep times in ms: [2747, 2721, 2340, 1648, 1727, 1919, 2256, 1935, 2093, 1933, 2630, 2568, 1941, 2354, 2070, 2234, 2002, 2547, 1483, 2317, 1901, 1755, 11318, 2153, 1997, 1892, 1820, 1912, 2197, 2016, 2077, 2670, 1787, 2143, 11867, 2169, 2161, 1848, 2085, 2325, 2221, 2180, 2101, 2273, 2349, 11005, 2444, 2198, 2263, 2406, 2424, 2579, 2532, 2140, 2358, 12313, 2348, 2299, 2347, 2121, 2285, 2197, 2839, 4258, 7666, 2360, 2095, 2307, 2577, 2427, 2962, 2227, 2419, 10362, 3215, 2457, 2482, 2429, 2410, 2113, 2306, 2379, 3081, 12063, 2271, 2421, 2405, 2980, 2216, 2435, 2217, 2416, 12441, 2252, 1869, 2477, 2362, 2199, 2170, 2426]
+RUN OK

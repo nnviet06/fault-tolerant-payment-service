@@ -43,6 +43,27 @@ class ExpireHoldsWorkflowTest {
         }
     }
 
+    @Test
+    void oneTickClearsABacklogLargerThanABatch() throws Exception {
+        Assumptions.assumeTrue(TestDb.available(), TestDb.SKIP_MESSAGE);
+        TestDb.ensureSchema();
+        TestDb.truncateAll();
+        for (int i = 0; i < 25; i++) {
+            insertExpiredHold();
+        }
+        try (HikariDataSource dataSource = TestDb.pool(1)) {
+            WalletRepository wallets = new WalletRepository();
+            HoldRepository holds = new HoldRepository();
+
+            new ExpireHoldsWorkflow(new Tx(dataSource), holds, wallets,
+                    new SettleHoldTask(wallets, holds), new OutboxWriter(), 10).tick();
+
+            assertEquals(0, count("holds WHERE status = 'ACTIVE'"));
+            assertEquals(25, count("wallets WHERE held_amount = 0 AND balance = 100"));
+            assertEquals(25, count("outbox WHERE event_type = 'hold.expired'"));
+        }
+    }
+
     private static void insertExpiredHold() throws Exception {
         try (Connection conn = TestDb.open(); Statement stmt = conn.createStatement()) {
             stmt.execute("WITH w AS (INSERT INTO wallets (id, owner_name, balance, held_amount) "

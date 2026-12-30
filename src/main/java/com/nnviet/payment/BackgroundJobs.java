@@ -71,6 +71,7 @@ public class BackgroundJobs implements SmartLifecycle {
 
     @Override
     public void stop() {
+        expireHolds.stop();
         timer.shutdownNow();
         try {
             if (!Pools.drain(List.of(relayThread, sweeperThread), config.shutdownTimeoutMs())) {

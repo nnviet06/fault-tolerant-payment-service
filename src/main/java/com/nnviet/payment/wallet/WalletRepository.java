@@ -6,6 +6,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -60,6 +62,30 @@ public class WalletRepository {
             int updated = ps.executeUpdate();
             if (updated != 1) {
                 throw new IllegalStateException("expected 1 wallet row updated, got " + updated);
+            }
+        }
+    }
+
+    /** For this transaction only: waiting longer than this for one lock fails it. */
+    public void limitLockWait(Connection conn, int millis) throws SQLException {
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("SET LOCAL lock_timeout = " + millis);
+        }
+    }
+
+    /** Lowers held_amount of rows the caller locked, all wallets in one JDBC batch. */
+    public void releaseHeld(Connection conn, Map<UUID, Long> heldByWallet) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE wallets SET held_amount = held_amount - ? WHERE id = ?")) {
+            for (Map.Entry<UUID, Long> held : heldByWallet.entrySet()) {
+                ps.setLong(1, held.getValue());
+                ps.setObject(2, held.getKey());
+                ps.addBatch();
+            }
+            for (int updated : ps.executeBatch()) {
+                if (updated != 1) {
+                    throw new IllegalStateException("expected 1 wallet row updated, got " + updated);
+                }
             }
         }
     }

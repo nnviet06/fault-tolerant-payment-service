@@ -4,8 +4,8 @@ How the service is built and why. For what it does in domain terms, see
 [business-flows.md](business-flows.md); for the HTTP API, see the
 [README](../README.md).
 
-Stack: Java 17, Vert.x 4.5 with Mutiny, blocking JDBC (HikariCP), PostgreSQL
-17, Redis 7, Kafka 4.4 (plain client), Maven.
+Stack: Java 21, Spring Boot 4.2 (Spring MVC on Tomcat), plain JDBC (HikariCP),
+PostgreSQL 17, Redis 7, Kafka 4.4 (plain client), Maven.
 
 ## Failure handling
 
@@ -35,14 +35,25 @@ test.
 One money request is one Postgres transaction. The idempotency key, balances,
 ledger row, outbox event and stored response commit together or not at all.
 
-- HTTP and timers run on Vert.x event loops.
-- Database work runs on a worker pool with one thread per connection, so a
-  worker never waits for a connection.
+- Each request runs on one Tomcat thread from start to end. There are 32 threads
+  for 16 database connections, because a thread waiting for Redis holds no
+  connection.
+- The outbox relay and the hold sweeper have one thread each, so a slow publish
+  never delays hold expiry. A run is skipped while the previous one is still going.
 - Publishing runs on its own small pool, so a stuck publisher holds no database
   connection.
 
-Blocking JDBC is used instead of a reactive driver to keep the start and end of
-each transaction easy to see in the code.
+Spring handles HTTP, startup and shutdown, but not transactions. Plain JDBC keeps
+the start and end of each transaction easy to see in the code.
+
+Version 1.x ran on Vert.x. Its event loops brought no benefit, because the work is
+blocking JDBC, and they needed an extra worker pool
+([#16](https://github.com/nnviet06/fault-tolerant-payment-service/issues/16)).
+
+**Limits.**
+- A client that sends its request very slowly holds one of the 32 threads.
+- If Redis hangs instead of failing, each request waits 250 ms for it, which limits
+  the service to about 128 payments per second.
 
 ## Schema
 
@@ -161,8 +172,14 @@ row, because no money has moved. Only committing the hold moves money and writes
 one.
 
 Commit, rollback and expiry all use one compare-and-set on the hold status, so
-only one can win. A sweeper expires overdue holds every second, using the
-database clock.
+only one can win. Every second, a sweeper expires up to 100 overdue holds, using
+the database clock.
+
+**Limit.** Holds expire one after another, each in its own transaction, so a backlog
+after an outage clears slowly: 10,000 overdue holds took a median of 249 s with 1000
+wallets and 381 s with 20
+([benchmark](benchmark-report.md#hold-expiry-after-an-outage)). Until then their
+money stays reserved, but they can no longer be committed.
 
 ## Fault injection
 

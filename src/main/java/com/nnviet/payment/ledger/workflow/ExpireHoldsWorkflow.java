@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Sweeper that expires overdue holds in batches, one transaction each, until none is left.
@@ -26,6 +28,8 @@ public class ExpireHoldsWorkflow {
     private static final Logger log = LoggerFactory.getLogger(ExpireHoldsWorkflow.class);
 
     private static final int LOCK_WAIT_MS = 2_000;
+    /** The rest after a batch, as a multiple of the time the batch took. */
+    private static final int REST_FACTOR = 3;
 
     private final Tx tx;
     private final HoldRepository holds;
@@ -33,7 +37,7 @@ public class ExpireHoldsWorkflow {
     private final SettleHoldTask settleHold;
     private final OutboxWriter outbox;
     private final int batchSize;
-    private volatile boolean stopped;
+    private final CountDownLatch stopped = new CountDownLatch(1);
 
     public ExpireHoldsWorkflow(Tx tx, HoldRepository holds, WalletRepository wallets,
                                SettleHoldTask settleHold, OutboxWriter outbox,
@@ -55,14 +59,18 @@ public class ExpireHoldsWorkflow {
         }
     }
 
-    /** Ends the running sweep after its current batch, so a backlog cannot delay the shutdown. */
+    /** Ends the running sweep after its current batch, or at once while it rests, so a backlog cannot delay the shutdown. */
     public void stop() {
-        stopped = true;
+        stopped.countDown();
     }
 
     private void sweep() throws Exception {
-        while (!stopped) {
+        long restNanos = 0;
+        // at most a quarter of the time is spent on batches, so a backlog slows transfers less
+        while (!stopped.await(restNanos, TimeUnit.NANOSECONDS)) {
+            long start = System.nanoTime();
             Batch batch = tx.inTx(this::expireBatch);
+            restNanos = REST_FACTOR * (System.nanoTime() - start);
             if (batch.found() == 0) {
                 return;
             }

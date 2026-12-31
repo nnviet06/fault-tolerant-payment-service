@@ -223,6 +223,54 @@ class ExpireHoldsBatchTest {
         assertEquals(2 * BATCH, held(owner));
     }
 
+    @Test
+    void theSweepRestsThreeTimesAsLongAsABatchTook() throws Exception {
+        UUID owner = wallet(UUID.randomUUID());
+        for (int i = 0; i < 2 * BATCH; i++) {
+            hold(owner, 1, -60);
+        }
+
+        sweepWithASlowFirstBatch(owner, 300).get(10, TimeUnit.SECONDS);
+
+        // settled_at is the start of a batch: 300 ms or more of work, then three times that
+        long betweenStartsMs = TestDb.queryLong("SELECT (extract(epoch FROM "
+                + "max(settled_at) - min(settled_at)) * 1000)::bigint FROM holds");
+        assertTrue(betweenStartsMs >= 1_150, "only " + betweenStartsMs + " ms between two batches");
+        assertEquals(2 * BATCH, count("holds WHERE status = 'EXPIRED'"));
+    }
+
+    @Test
+    void stopDoesNotWaitForTheRest() throws Exception {
+        UUID owner = wallet(UUID.randomUUID());
+        for (int i = 0; i < 2 * BATCH; i++) {
+            hold(owner, 1, -60);
+        }
+        CompletableFuture<Void> sweep = sweepWithASlowFirstBatch(owner, 1_500); // rests 4.5 s
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (count("holds WHERE status = 'EXPIRED'") < BATCH) {
+            assertTrue(System.nanoTime() < deadline, "the first batch must finish");
+            Thread.sleep(10);
+        }
+
+        sweeper.stop();
+        sweep.get(2, TimeUnit.SECONDS);
+
+        assertEquals(BATCH, count("holds WHERE status = 'EXPIRED'"));
+    }
+
+    private CompletableFuture<Void> sweepWithASlowFirstBatch(UUID walletId, long millis)
+            throws Exception {
+        try (Connection other = TestDb.open()) {
+            other.setAutoCommit(false);
+            wallets.lockById(other, walletId);
+            CompletableFuture<Void> sweep = CompletableFuture.runAsync(sweeper::tick);
+            awaitBlocked();
+            Thread.sleep(millis);
+            other.commit();
+            return sweep;
+        }
+    }
+
     private UUID wallet(UUID id) throws SQLException {
         try (Connection conn = TestDb.open()) {
             wallets.insert(conn, new Wallet(id, "sweep-test", 1000, 0));

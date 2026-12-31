@@ -53,7 +53,7 @@ Needs Java 21, Maven and Docker.
 ```bash
 docker compose up -d          # Postgres :5432, Redis :6379, Kafka :9092
 mvn package
-java -jar target/fault-tolerant-payment-service-2.0.0.jar   # :8080
+java -jar target/fault-tolerant-payment-service-2.0.1.jar   # :8080
 ```
 
 In a container, start it with `docker run --stop-timeout 10`, so that a stop can
@@ -179,8 +179,9 @@ stateDiagram-v2
     ACTIVE --> EXPIRED: TTL sweeper
 ```
 
-The sweeper expires overdue holds one by one, so a large backlog after an outage
-clears slowly: 10,000 holds took about 4 to 6 minutes.
+The sweeper expires overdue holds in batches of up to 100 and rests between batches, so
+transfers keep running. After an outage, 10,000 overdue holds clear in about a minute or
+less.
 
 <details>
 <summary><b>Repository map</b></summary>
@@ -222,12 +223,12 @@ One laptop (i7-11800H, 8 cores) running service, Postgres, and Redis. Details:
 | Committed transfers, 1000 wallets | **~1390 tps median** (1238–1395), 0 errors | 32 clients, 5 runs |
 | Committed transfers, 20 wallets | **~730 tps median** (707–753), 0 errors | 32 clients, 5 runs |
 | Double-spend race | **0 violations** | 100 concurrent withdrawals |
-| Clearing 10,000 overdue holds, 1000 wallets | **~250 s median** (240–257) | 32 clients sending transfers, 5 runs |
-| Clearing 10,000 overdue holds, 20 wallets | **~380 s median** (363–384) | 32 clients sending transfers, 5 runs |
+| Clearing 10,000 overdue holds, 1000 wallets | **~34 s median** (34–39) | 32 clients sending transfers, 5 runs |
+| Clearing 10,000 overdue holds, 20 wallets | **~40 s median** (33–45) | 32 clients sending transfers, 5 runs |
 | Pending event after a crash | **~30 ms median** (1–53 ms) after restart | First version, 20 restarts, crash before the relay picks the event up |
 
 The transfer numbers were measured after the move to Spring Boot but before the
-switch to Java 21; the service code has not changed since. Moving from
+switch to Java 21; only the hold sweeper has changed since. Moving from
 Vert.x to Spring Boot showed no slowdown
 ([comparison](docs/benchmark-report.md#move-to-spring-boot)).
 
@@ -243,13 +244,21 @@ with each other or with the table above. The second gain is less certain: its
 before and after ranges overlap, although the new version was faster in all 5
 rounds.
 
+Expiring holds in batches shortened the time to clear 10,000 overdue holds
+([#29](https://github.com/nnviet06/fault-tolerant-payment-service/issues/29), median and range):
+
+| Wallets | Before, 3 runs | After, 5 runs |
+|---|---|---|
+| 1000 | 247 s (246–252) | 34 s (34–39) |
+| 20 | 378 s (367–388) | 40 s (33–45) |
+
 ## Roadmap
 
 ```mermaid
 flowchart LR
     B["Baseline<br/>9/9 torture"]:::done --> CI["CI on every PR<br/>(#1)"]:::done --> BM["Find the bottleneck<br/>(#2)"]:::done --> SH["Per-wallet hash chains<br/>(#4)"]:::done --> DB["Fewer DB calls<br/>per transfer (#11)"]:::done
     CI --> OV["Reject balance overflow<br/>(#7)"]:::done
-    CI --> RH["Harden outbox relay<br/>(#9, #10)"]:::done --> K["Kafka publisher<br/>(#20, #21)"]:::done --> SB["Move to Spring Boot<br/>(#16)"]:::done --> HX["Measure hold expiry<br/>backlog (#8)"]:::done
+    CI --> RH["Harden outbox relay<br/>(#9, #10)"]:::done --> K["Kafka publisher<br/>(#20, #21)"]:::done --> SB["Move to Spring Boot<br/>(#16)"]:::done --> HX["Measure hold expiry<br/>backlog (#8)"]:::done --> HF["Faster hold expiry<br/>(#29)"]:::done
     classDef done fill:#2da44e,color:#fff,stroke:#2da44e
 ```
 
@@ -258,7 +267,7 @@ flowchart LR
 | 1. Find the throughput ceiling, then remove it | CI runs all 9 scenarios ([#1](https://github.com/nnviet06/fault-tolerant-payment-service/issues/1)); find the limit ([#2](https://github.com/nnviet06/fault-tolerant-payment-service/issues/2)); per-wallet hash chains ([#4](https://github.com/nnviet06/fault-tolerant-payment-service/issues/4)) | done |
 | 2. Harden the write path and outbox | reject balance overflow ([#7](https://github.com/nnviet06/fault-tolerant-payment-service/issues/7)), cut database calls per transfer ([#11](https://github.com/nnviet06/fault-tolerant-payment-service/issues/11)), keep a slow publisher from stalling the outbox ([#9](https://github.com/nnviet06/fault-tolerant-payment-service/issues/9)), set aside events that keep failing ([#10](https://github.com/nnviet06/fault-tolerant-payment-service/issues/10)) | done |
 | 3. Real broker | send events to Kafka ([#20](https://github.com/nnviet06/fault-tolerant-payment-service/issues/20)), survive a broker outage ([#21](https://github.com/nnviet06/fault-tolerant-payment-service/issues/21)) | done |
-| 4. Spring Boot | move from Vert.x with all 14 scenarios still passing ([#16](https://github.com/nnviet06/fault-tolerant-payment-service/issues/16)), then measure the hold expiry backlog after an outage ([#8](https://github.com/nnviet06/fault-tolerant-payment-service/issues/8)) | done |
+| 4. Spring Boot | move from Vert.x with all 14 scenarios still passing ([#16](https://github.com/nnviet06/fault-tolerant-payment-service/issues/16)), measure the hold expiry backlog after an outage ([#8](https://github.com/nnviet06/fault-tolerant-payment-service/issues/8)), then clear it faster ([#29](https://github.com/nnviet06/fault-tolerant-payment-service/issues/29)) | done |
 
 Out of scope on purpose: auth, frontend, multi-currency, fraud scoring, fees.
 Full list in [technical-design.md](docs/technical-design.md#out-of-scope).

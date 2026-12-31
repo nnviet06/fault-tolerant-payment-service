@@ -1,0 +1,32 @@
+jar: 9b04469-rest3
+started: 2026-12-30T11:08:39Z
+openjdk version "21.0.10" 2026-01-20 LTS
+OpenJDK Runtime Environment Temurin-21.0.10+7 (build 21.0.10+7-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.10+7 (build 21.0.10+7-LTS, mixed mode, sharing)
+config: mode=race holds=2000 wallets=20 clients=1 warmupSec=10 measureSec=60 http=1.1
+postgres: synchronous_commit=on
+service: using Java 21.0.10
+service: relay every 250 ms, hold sweep every 2000000000 ms (batch 100)
+service: using Java 21.0.10
+service: relay every 250 ms, hold sweep every 1000 ms (batch 2)
+CLOCK offsetUs=1798602551552847 errorUs=112 medianRequestUs=5056
+RACE holds=2000 rollbacksSent=1753 sweeperWon=492 clientWon=1508 conflictsSweeperWon=39 conflictsClientWon=198
+CHECK ok      clock error is below one request
+CHECK ok      the sweeper won at least 10%
+CHECK ok      the client won at least 10%
+CHECK ok      at least 100 conflicts
+RACE VALID
+SETTLED TWICE 0
+CHECK ok      no hold was settled twice
+CHECK ok      every settled hold has its event and no other hold has one
+CHECK ok      held money matches the active holds
+CHECK ok      balances match the ledger
+CHECK ok      all holds were settled within a minute
+CHECK ok      all 93 commits were refused
+CHECK ok      every rollback answer matches the hold
+SWEEPS GIVEN UP 0
+CHECK ok      no deadlock
+CLOCK WATCH looks=20 movedMs=0 longestPauseMs=1016
+CHECK ok      the database clock did not jump
+CHECK ok      the machine did not pause
+RUN OK

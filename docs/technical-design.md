@@ -172,14 +172,27 @@ row, because no money has moved. Only committing the hold moves money and writes
 one.
 
 Commit, rollback and expiry all use one compare-and-set on the hold status, so
-only one can win. Every second, a sweeper expires up to 100 overdue holds, using
-the database clock.
+only one can win.
 
-**Limit.** Holds expire one after another, each in its own transaction, so a backlog
-after an outage clears slowly: 10,000 overdue holds took a median of 249 s with 1000
-wallets and 381 s with 20
-([benchmark](benchmark-report.md#hold-expiry-after-an-outage)). Until then their
-money stays reserved, but they can no longer be committed.
+Every second, a sweeper looks for overdue holds, using the database clock, and works
+until none is left:
+
+- Each transaction expires up to 100 holds. It locks their wallets in the same order as
+  transfers, so the two do not deadlock.
+- It releases money only for the holds it expired itself, not for one that a rollback
+  settled first.
+- After each transaction the sweeper rests three times as long as the transaction took,
+  so transfers get their turn on busy wallets.
+
+After an outage, 10,000 overdue holds clear in a median of 34 s with 1000 wallets and
+40 s with 20 ([benchmark](benchmark-report.md#hold-expiry-after-an-outage)). Until then
+their money stays reserved, but they can no longer be committed.
+
+**Limits.**
+- The sweeper waits at most 2 s for a locked wallet, then tries the same holds again on
+  the next run. While that wallet stays locked, the holds after it wait too.
+- Every expired hold writes an event, and the sweeper can write them faster than the relay
+  sends them. After a large backlog, other events go out late.
 
 ## Fault injection
 

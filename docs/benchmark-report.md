@@ -134,29 +134,33 @@ To compare two versions: `tools/bench-compare.sh <old.jar> <new.jar> <raw-dir>`.
 ## Hold expiry after an outage
 
 **Question.** How long do 10,000 overdue holds take to clear after an outage, and do
-transfers slow down meanwhile?
-([#8](https://github.com/nnviet06/fault-tolerant-payment-service/issues/8))
+transfers slow down meanwhile? [#8](https://github.com/nnviet06/fault-tolerant-payment-service/issues/8)
+found that version 2.0.0 misses the 150 s goal; [#29](https://github.com/nnviet06/fault-tolerant-payment-service/issues/29)
+changed the sweeper.
 
 **Method.** Let 10,000 holds expire while the sweeper is off, then restart the service
-with default settings while 32 clients send transfers. Commit `bb50382`, Java 21. Raw
-data and details: [issue-8](benchmarks/issue-8/README.md).
+with default settings while 32 clients send transfers. Before: `v2.0.0`, 3 runs. After:
+`ceb4493`, 5 runs. Both on Java 21, in turns. Raw data and details:
+[issue-29](benchmarks/issue-29/README.md).
 
-**The time goal was not met.**
+**All goals were met.**
 
-| | 1000 wallets | 20 wallets | Goal set before the test |
-|---|---|---|---|
-| Time to clear the backlog | 249 s (240–257) | 381 s (363–384) | at most 150 s |
-| Transfer throughput, with/without backlog | 1.01 (0.97–1.16) | 0.95 (0.82–0.99) | at least 0.90 |
-| Holds settled twice | 0 | 0 | 0 |
+| | 1000 wallets | 20 wallets | 10,000 wallets | Goal set before the test |
+|---|---|---|---|---|
+| Time to clear, before | 247 s (246–252) | 378 s (367–388) | not measured | |
+| Time to clear, after | 34 s (34–39) | 40 s (33–45) | 61 s (60–70) | at most 150 s |
+| Transfer throughput, with/without backlog, after | 0.98 (0.95–1.05) | 0.95 (0.94–1.04) | not measured | at least 0.90 |
+| Holds settled twice | 0 | 0 | 0 | 0 |
 
 **Findings.**
-- With 1000 wallets, the backlog did not slow transfers down in the median round. With
-  20 wallets, transfers were slower in all 5 rounds, by about 5% in the median round,
-  which is within the goal.
-- The sweeper is slow because it settles holds one after another, each in its own
-  transaction, and pauses between sweeps.
-- Some sweeps take much longer than the rest. The cause is not known.
+- The old sweeper used one transaction per hold and stopped after 100 holds until the next
+  tick. The new one expires up to 100 holds per transaction and goes on until none is left.
+- With a backlog, transfers were slower in 4 of 5 rounds, by about 5% in the median round
+  with 20 wallets and 2% with 1000.
+- The throughput runs use 300,000 overdue holds, enough for the whole 60 s. The sweeper
+  expires fewer holds per second there than when it clears 10,000, so these percentages
+  are not the slowdown while 10,000 holds clear.
 - In a separate test, a client rolled back holds while they were expiring. No hold was
   settled twice there either.
 
-To run it again: `tools/bench-holds.sh <service.jar> <raw-dir>`.
+To run it again: `tools/bench-holds.sh <new.jar> <raw-dir> <old.jar>`.

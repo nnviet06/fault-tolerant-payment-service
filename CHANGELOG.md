@@ -4,6 +4,13 @@ Notable changes, newest first. Each entry links to the issue that explains the
 problem behind it. Housekeeping commits (README edits, templates, gitignore)
 are left out.
 
+## 12/2026 — 2.0.1: Faster hold expiry ([#29])
+
+- Reduced the median time to clear 10,000 overdue holds from 247 s to 34 s (1000 wallets)
+  and from 378 s to 40 s (20 wallets) by expiring up to 100 holds per transaction.
+- Added a rest between batches to leave room for transfers.
+- Extended the hold benchmark to 10,000 wallets and to compare two versions.
+
 ## 12/2026 — Hold expiry benchmark ([#8])
 
 - Measured the hold sweeper with 10,000 overdue holds: the backlog clears in a median
@@ -104,3 +111,4 @@ are left out.
 [#16]: https://github.com/nnviet06/fault-tolerant-payment-service/issues/16
 [#20]: https://github.com/nnviet06/fault-tolerant-payment-service/issues/20
 [#21]: https://github.com/nnviet06/fault-tolerant-payment-service/issues/21
+[#29]: https://github.com/nnviet06/fault-tolerant-payment-service/issues/29

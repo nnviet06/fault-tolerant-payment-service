@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -123,6 +124,42 @@ class MainTest {
         assertEquals(0, TestDb.queryLong("SELECT count(*) FROM ledger_entries"));
         assertEquals(0, TestDb.queryLong("SELECT count(*) FROM idempotency_keys"));
         assertEquals(1, TestDb.queryLong("SELECT count(*) FROM wallets WHERE balance = 0"));
+    }
+
+    @Test
+    void aStopEndsARunningSweepAfterItsBatch() throws Exception {
+        try (Connection conn = TestDb.open(); Statement stmt = conn.createStatement()) {
+            stmt.execute("WITH w AS (INSERT INTO wallets (id, owner_name, balance, held_amount) "
+                    + "VALUES (gen_random_uuid(), 'stop-test', 100, 5) RETURNING id) "
+                    + "INSERT INTO holds (id, wallet_id, amount, status, expires_at) "
+                    + "SELECT gen_random_uuid(), id, 1, 'ACTIVE', now() - interval '1 minute' "
+                    + "FROM w, generate_series(1, 5)");
+        }
+        locker = TestDb.open();
+        locker.setAutoCommit(false);
+        try (Statement stmt = locker.createStatement()) {
+            stmt.execute("SELECT 1 FROM wallets FOR UPDATE");
+        }
+        service = Main.start(AppConfig.from(Map.of("HTTP_PORT", String.valueOf(PORT),
+                "SWEEP_INTERVAL_MS", "50", "SWEEP_BATCH_SIZE", "1")));
+        await("the sweep must reach the locked wallet",
+                () -> TestDb.queryLong("SELECT count(*) FROM pg_locks WHERE NOT granted") > 0);
+
+        CompletableFuture<Void> stopped = CompletableFuture.runAsync(service::close);
+        await("the timer must stop", () -> Thread.getAllStackTraces().keySet().stream()
+                .noneMatch(thread -> thread.getName().equals("timer")));
+        locker.rollback();
+        stopped.get(10, TimeUnit.SECONDS);
+
+        assertEquals(1, TestDb.queryLong("SELECT count(*) FROM holds WHERE status = 'EXPIRED'"));
+    }
+
+    private static void await(String what, BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!condition.getAsBoolean()) {
+            assertTrue(System.nanoTime() < deadline, what);
+            Thread.sleep(10);
+        }
     }
 
     private void start(int shutdownTimeoutMs) throws Exception {

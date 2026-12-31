@@ -1,5 +1,6 @@
 package com.nnviet.payment.ledger;
 
+import java.sql.Array;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -20,10 +21,10 @@ public class HoldRepository {
         /** No expiry condition (rollback releases the reservation either way). */
         NONE,
         /** Commit must not settle a hold that already passed its TTL. */
-        MUST_NOT_BE_EXPIRED,
-        /** The sweeper must only expire holds that actually passed their TTL. */
-        MUST_BE_EXPIRED
+        MUST_NOT_BE_EXPIRED
     }
+
+    private static final String COLUMNS = "id, wallet_id, amount, status, expires_at";
 
     public Hold insert(Connection conn, UUID id, UUID walletId, long amount, int ttlSeconds)
             throws SQLException {
@@ -45,18 +46,10 @@ public class HoldRepository {
 
     public Optional<Hold> findById(Connection conn, UUID id) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT id, wallet_id, amount, status, expires_at FROM holds WHERE id = ?")) {
+                "SELECT " + COLUMNS + " FROM holds WHERE id = ?")) {
             ps.setObject(1, id);
             try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) {
-                    return Optional.empty();
-                }
-                return Optional.of(new Hold(
-                        rs.getObject("id", UUID.class),
-                        rs.getObject("wallet_id", UUID.class),
-                        rs.getLong("amount"),
-                        rs.getString("status"),
-                        rs.getObject("expires_at", OffsetDateTime.class).toInstant()));
+                return rs.next() ? Optional.of(read(rs)) : Optional.empty();
             }
         }
     }
@@ -71,7 +64,6 @@ public class HoldRepository {
                 + switch (guard) {
                     case NONE -> "";
                     case MUST_NOT_BE_EXPIRED -> " AND expires_at > now()";
-                    case MUST_BE_EXPIRED -> " AND expires_at <= now()";
                 };
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, toStatus);
@@ -80,18 +72,50 @@ public class HoldRepository {
         }
     }
 
-    public List<UUID> findExpiredActiveIds(Connection conn, int limit) throws SQLException {
+    /** Overdue holds not settled yet, grouped by wallet so a batch locks as few wallets as it can. */
+    public List<Hold> findOverdue(Connection conn, int limit) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT id FROM holds WHERE status = 'ACTIVE' AND expires_at <= now() "
-                        + "ORDER BY expires_at LIMIT ?")) {
+                "SELECT " + COLUMNS + " FROM holds "
+                        + "WHERE status = 'ACTIVE' AND expires_at <= now() "
+                        + "ORDER BY wallet_id, expires_at LIMIT ?")) {
             ps.setInt(1, limit);
-            try (ResultSet rs = ps.executeQuery()) {
-                List<UUID> ids = new ArrayList<>();
-                while (rs.next()) {
-                    ids.add(rs.getObject("id", UUID.class));
-                }
-                return ids;
-            }
+            return readAll(ps);
         }
+    }
+
+    /**
+     * The same compare-and-set for many holds: ACTIVE and overdue becomes EXPIRED. Returns only the
+     * holds this call settled; one that something else settled first is left out.
+     */
+    public List<Hold> expire(Connection conn, List<UUID> ids) throws SQLException {
+        Array idArray = conn.createArrayOf("uuid", ids.toArray());
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE holds SET status = 'EXPIRED', settled_at = now() "
+                        + "WHERE id = ANY(?) AND status = 'ACTIVE' AND expires_at <= now() "
+                        + "RETURNING " + COLUMNS)) {
+            ps.setArray(1, idArray);
+            return readAll(ps);
+        } finally {
+            idArray.free();
+        }
+    }
+
+    private static List<Hold> readAll(PreparedStatement ps) throws SQLException {
+        try (ResultSet rs = ps.executeQuery()) {
+            List<Hold> holds = new ArrayList<>();
+            while (rs.next()) {
+                holds.add(read(rs));
+            }
+            return holds;
+        }
+    }
+
+    private static Hold read(ResultSet rs) throws SQLException {
+        return new Hold(
+                rs.getObject("id", UUID.class),
+                rs.getObject("wallet_id", UUID.class),
+                rs.getLong("amount"),
+                rs.getString("status"),
+                rs.getObject("expires_at", OffsetDateTime.class).toInstant());
     }
 }

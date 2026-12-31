@@ -41,6 +41,9 @@ public record AppConfig(
         if (requestThreads < 1) {
             throw new IllegalArgumentException("REQUEST_THREADS must be at least 1");
         }
+        if (sweepBatchSize < 1) {
+            throw new IllegalArgumentException("SWEEP_BATCH_SIZE must be at least 1");
+        }
     }
 
     public static AppConfig fromEnv() {
